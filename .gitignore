@@ -18,3 +18,5 @@ __pycache__/
 Thumbs.db
 data/raw/
 data/processed/*.csv
+
+data/*.db
