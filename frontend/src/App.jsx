@@ -1,8 +1,7 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   ResponsiveContainer,
   ComposedChart,
-  Line,
   Bar,
   AreaChart,
   Area,
@@ -11,7 +10,7 @@ import {
   CartesianGrid,
   Tooltip,
   ReferenceLine,
-  Legend,
+  ReferenceDot,
 } from "recharts";
 import {
   Sun,
@@ -23,9 +22,551 @@ import {
   RefreshCw,
   Send,
   Layers,
+  Zap,
+  Sparkles,
+  Activity,
+  Copy,
+  Check,
+  CheckCheck,
+  X,
+  MessageCircle,
+  Cpu,
 } from "lucide-react";
 
 const API_BASE = "http://127.0.0.1:8000";
+
+const PROFILES = {
+  rooftop: { label: "5 kW Rooftop", cost: 500, scale: 1.0, capacity: "5 kW" },
+  commercial: { label: "50 kW Commercial", cost: 1500, scale: 10.0, capacity: "50 kW" },
+  utility: { label: "3 MW Utility Plant", cost: 45000, scale: 600.0, capacity: "3 MW" },
+};
+
+const TONES = {
+  ok: { hex: "#34e2a0", rgb: "52, 226, 160" },
+  warn: { hex: "#ffb224", rgb: "255, 178, 36" },
+  crit: { hex: "#ff5a6e", rgb: "255, 90, 110" },
+};
+
+const toneOf = (badge) => {
+  if (badge === "Clean") return "ok";
+  if (badge === "Moderate") return "warn";
+  return "crit";
+};
+
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+
+const fmt = (n, digits = 0) =>
+  Number(n || 0).toLocaleString("en-IN", {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+
+const fmtEnergy = (kwh) => (kwh >= 10000 ? `${fmt(kwh / 1000, 2)} MWh` : `${fmt(kwh, kwh < 100 ? 1 : 0)} kWh`);
+
+const compactInr = (v) => {
+  const n = Number(v) || 0;
+  if (n >= 1e7) return `₹${(n / 1e7).toFixed(1)}Cr`;
+  if (n >= 1e5) return `₹${(n / 1e5).toFixed(1)}L`;
+  if (n >= 1000) return `₹${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k`;
+  return `₹${Math.round(n)}`;
+};
+
+const parseDay = (d) => {
+  const dt = new Date(`${String(d).slice(0, 10)}T00:00:00`);
+  return Number.isNaN(dt.getTime()) ? null : dt;
+};
+
+const fmtDay = (d) => {
+  const dt = parseDay(d);
+  return dt ? dt.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }) : String(d);
+};
+
+const fmtShort = (d) => {
+  const dt = parseDay(d);
+  return dt ? dt.toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : String(d);
+};
+
+function useCountUp(target, duration = 900) {
+  const [value, setValue] = useState(0);
+  const prev = useRef(0);
+
+  useEffect(() => {
+    const end = Number.isFinite(target) ? target : 0;
+    const reduce =
+      typeof window !== "undefined" &&
+      window.matchMedia &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce) {
+      prev.current = end;
+      setValue(end);
+      return undefined;
+    }
+    const from = prev.current;
+    let raf;
+    let t0;
+    const tick = (t) => {
+      if (t0 === undefined) t0 = t;
+      const p = Math.min((t - t0) / duration, 1);
+      const eased = 1 - Math.pow(1 - p, 3);
+      const v = from + (end - from) * eased;
+      prev.current = v;
+      setValue(v);
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target, duration]);
+
+  return value;
+}
+
+function Card({ tone, pulse, className = "", style, index = 0, children, ...rest }) {
+  const onMove = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty("--mx", `${e.clientX - r.left}px`);
+    e.currentTarget.style.setProperty("--my", `${e.clientY - r.top}px`);
+  };
+  return (
+    <section
+      className={`card rise ${className}`}
+      data-tone={tone}
+      data-pulse={pulse ? "true" : undefined}
+      onMouseMove={onMove}
+      style={{ "--i": index, ...style }}
+      {...rest}
+    >
+      {children}
+    </section>
+  );
+}
+
+function PulseDot({ cx, cy, color }) {
+  if (cx == null || cy == null) return null;
+  return (
+    <g>
+      <circle cx={cx} cy={cy} r={6} fill="none" stroke={color} strokeWidth={2} opacity={0.6}>
+        <animate attributeName="r" values="6;17;6" dur="1.8s" repeatCount="indefinite" />
+        <animate attributeName="opacity" values="0.6;0;0.6" dur="1.8s" repeatCount="indefinite" />
+      </circle>
+      <circle cx={cx} cy={cy} r={5.5} fill={color} stroke="#06080c" strokeWidth={2.5} />
+    </g>
+  );
+}
+
+function WashMarker({ cx, cy }) {
+  if (cx == null || cy == null) return null;
+  return (
+    <g>
+      <circle cx={cx} cy={cy} r={8} fill="none" stroke="#34e2a0" strokeWidth={2}>
+        <animate attributeName="r" values="8;20;8" dur="2s" repeatCount="indefinite" />
+        <animate attributeName="opacity" values="0.8;0;0.8" dur="2s" repeatCount="indefinite" />
+      </circle>
+      <circle cx={cx} cy={cy} r={7} fill="#34e2a0" stroke="#06080c" strokeWidth={3} />
+    </g>
+  );
+}
+
+function WashLabel({ viewBox }) {
+  if (!viewBox) return null;
+  const { x, y } = viewBox;
+  return (
+    <g>
+      <rect x={x - 38} y={y - 26} width={76} height={20} rx={10} fill="rgba(52,226,160,0.16)" stroke="rgba(52,226,160,0.65)" />
+      <text x={x} y={y - 12} textAnchor="middle" fill="#34e2a0" fontSize="11" fontWeight="700">
+        Wash day
+      </text>
+    </g>
+  );
+}
+
+function ChartTip({ active, payload, fields, recommendedDate }) {
+  if (!active || !payload || !payload.length) return null;
+  const row = payload[0].payload;
+  return (
+    <div className="chart-tip">
+      <div className="chart-tip-date">
+        <span>{fmtDay(row.date)}</span>
+        {recommendedDate && row.date === recommendedDate && <span className="tip-flag">Wash day</span>}
+      </div>
+      {fields.map((f) => (
+        <div className="chart-tip-row" key={f.key}>
+          <span className="dot" style={{ background: f.color }} />
+          <span>{f.label}</span>
+          <strong>{f.fmt(row[f.key])}</strong>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function SoilingGauge({ pct, tone }) {
+  const animPct = useCountUp(pct, 1100);
+  const size = 184;
+  const c = size / 2;
+  const r = 64;
+  const START = 135;
+  const SWEEP = 270;
+  const circ = 2 * Math.PI * r;
+  const arc = (circ * SWEEP) / 360;
+  const frac = clamp(animPct, 0, 35) / 35;
+  const hex = TONES[tone].hex;
+
+  const ticks = Array.from({ length: 28 }, (_, i) => {
+    const t = i / 27;
+    const a = ((START + SWEEP * t) * Math.PI) / 180;
+    const major = i % 9 === 0;
+    const r1 = r + 12;
+    const r2 = r + (major ? 23 : 18);
+    return {
+      key: i,
+      x1: c + r1 * Math.cos(a),
+      y1: c + r1 * Math.sin(a),
+      x2: c + r2 * Math.cos(a),
+      y2: c + r2 * Math.sin(a),
+      on: t <= frac + 0.0001,
+    };
+  });
+
+  const knobAngle = ((START + SWEEP * frac) * Math.PI) / 180;
+  const knobX = c + r * Math.cos(knobAngle);
+  const knobY = c + r * Math.sin(knobAngle);
+
+  return (
+    <div className="gauge">
+      <svg viewBox={`0 0 ${size} ${size}`} width="100%" role="img" aria-label={`Soiling loss ${pct.toFixed(1)} percent`}>
+        <defs>
+          <filter id="gaugeGlow" x="-30%" y="-30%" width="160%" height="160%">
+            <feGaussianBlur stdDeviation="3.5" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+        {ticks.map((t) => (
+          <line
+            key={t.key}
+            x1={t.x1}
+            y1={t.y1}
+            x2={t.x2}
+            y2={t.y2}
+            stroke={t.on ? hex : "#2a3647"}
+            strokeWidth={2}
+            strokeLinecap="round"
+            opacity={t.on ? 0.95 : 0.8}
+          />
+        ))}
+        <circle
+          cx={c}
+          cy={c}
+          r={r}
+          fill="none"
+          stroke="rgba(140,152,170,0.14)"
+          strokeWidth={10}
+          strokeLinecap="round"
+          strokeDasharray={`${arc} ${circ}`}
+          transform={`rotate(${START} ${c} ${c})`}
+        />
+        <circle
+          cx={c}
+          cy={c}
+          r={r}
+          fill="none"
+          stroke={hex}
+          strokeWidth={10}
+          strokeLinecap="round"
+          strokeDasharray={`${Math.max(arc * frac, 0.001)} ${circ}`}
+          transform={`rotate(${START} ${c} ${c})`}
+          filter="url(#gaugeGlow)"
+        />
+        <circle cx={knobX} cy={knobY} r={5} fill="#fff" stroke="#06080c" strokeWidth={2} />
+        <text x={c - 52} y={c + 84} fill="#5d6a7e" fontSize="10" textAnchor="middle">
+          0%
+        </text>
+        <text x={c + 52} y={c + 84} fill="#5d6a7e" fontSize="10" textAnchor="middle">
+          35%+
+        </text>
+      </svg>
+      <div className="gauge-center">
+        <span className="gauge-value" style={{ color: hex }}>
+          {animPct.toFixed(1)}%
+        </span>
+        <span className="gauge-cap">soiling loss</span>
+      </div>
+    </div>
+  );
+}
+
+function EnergyFlow({ status, profile, scale, site, modelSource, tone, index }) {
+  const lossPct = clamp(Number(status.current_soiling_pct) || 0, 0, 100);
+  const lossAnim = useCountUp(lossPct, 1100);
+  const deliveredAnim = 100 - lossAnim;
+
+  const lostKwh = (Number(status.last_24h_lost_kwh) || 0) * scale;
+  const cleanKwh = lossPct >= 0.5 ? lostKwh / (lossPct / 100) : null;
+  const deliveredKwh = cleanKwh !== null ? cleanKwh - lostKwh : null;
+  const flowDur = (2.2 + lossPct / 10).toFixed(2);
+
+  return (
+    <Card tone={tone} pulse={tone === "crit"} index={index} className="c-flow">
+      <div className="flow-head">
+        <div>
+          <div className="small muted">
+            {site} · {profile.label}
+          </div>
+          <h2 className="flow-title">
+            <span className="num">{deliveredAnim.toFixed(1)}%</span> of clean-sky output is reaching the grid
+          </h2>
+        </div>
+        {modelSource && (
+          <span className="model-chip">
+            <Cpu size={13} />
+            {modelSource}
+          </span>
+        )}
+      </div>
+
+      <div className="flow" style={{ "--flow-dur": `${flowDur}s` }}>
+        <div className="flow-node">
+          <div className="node-ic sun">
+            <Sun size={24} />
+          </div>
+          Sunlight
+        </div>
+
+        <div>
+          <div
+            className="pipe"
+            role="img"
+            aria-label={`${deliveredAnim.toFixed(1)} percent delivered, ${lossAnim.toFixed(1)} percent lost to dust`}
+          >
+            <div className="pipe-ok" style={{ width: `${deliveredAnim}%` }}>
+              {[0, 1, 2, 3, 4, 5].map((p) => (
+                <span key={p} className="particle" style={{ "--p": p }} />
+              ))}
+            </div>
+            <div className="pipe-loss" style={{ width: `${lossAnim}%` }} />
+          </div>
+          <div className="pipe-legend">
+            <span className="lg">
+              Delivered <strong>{deliveredAnim.toFixed(1)}%</strong>
+            </span>
+            <span className="lg loss">
+              Lost to dust <strong>{lossAnim.toFixed(1)}%</strong>
+            </span>
+          </div>
+        </div>
+
+        <div className="flow-node">
+          <div className="node-ic grid">
+            <Zap size={24} />
+          </div>
+          Grid
+        </div>
+      </div>
+
+      <div className="stats">
+        <div className="stat">
+          <div className="stat-label">
+            <AlertTriangle size={13} color="#ff5a6e" />
+            Lost in 24h
+          </div>
+          <div className="stat-value" style={{ color: "#ff7d8c" }}>
+            {fmtEnergy(lostKwh)}
+          </div>
+          <div className="stat-sub">at {profile.capacity} scale</div>
+        </div>
+        <div className="stat">
+          <div className="stat-label">
+            <CheckCircle2 size={13} color="#34e2a0" />
+            Delivered in 24h
+          </div>
+          <div className="stat-value" style={{ color: "#5bf0b5" }}>
+            {deliveredKwh !== null ? fmtEnergy(deliveredKwh) : "Near full output"}
+          </div>
+          <div className="stat-sub">{deliveredKwh !== null ? "estimated from the loss ratio" : "loss below 0.5%"}</div>
+        </div>
+        <div className="stat">
+          <div className="stat-label">
+            <Activity size={13} color="#5cc8ff" />
+            Gateway sync
+          </div>
+          <div className="stat-value" style={{ fontSize: "0.95rem", lineHeight: 1.7 }}>
+            {String(status.last_updated || "").replace("T", " ")}
+          </div>
+          <div className="stat-sub">
+            {status.city} array · {profile.capacity}
+          </div>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function Spotlight({ rec, rows, onSend, sending, index }) {
+  const hasDate = Boolean(rec.recommended_date);
+  const dt = hasDate ? parseDay(rec.recommended_date) : null;
+  const maxSoil = Math.max(...rows.map((r) => Number(r.predicted_soiling_pct) || 0), 1);
+  const savings = useCountUp(Number(rec.estimated_net_savings_inr) || 0, 1200);
+
+  return (
+    <Card tone={hasDate ? "warn" : "ok"} pulse={hasDate} index={index} className="c-spot">
+      <div className="spot">
+        <div className="card-head" style={{ marginBottom: 0 }}>
+          <span className="card-title">AI wash recommendation</span>
+          <div className={`ic ${hasDate ? "amber" : "green"}`}>
+            {hasDate ? <CalendarCheck size={16} /> : <CheckCircle2 size={16} />}
+          </div>
+        </div>
+
+        <div>
+          {hasDate && dt ? (
+            <>
+              <div className="spot-date">{dt.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</div>
+              <div className="spot-day">{dt.toLocaleDateString("en-IN", { weekday: "long", year: "numeric" })}</div>
+            </>
+          ) : (
+            <>
+              <div className="spot-date" style={{ color: "#34e2a0" }}>
+                Hold
+              </div>
+              <div className="spot-day">No wash is worth the cost in the next 14 days</div>
+            </>
+          )}
+        </div>
+
+        <div>
+          <h2>{rec.recommendation}</h2>
+          <p>{rec.reason}</p>
+        </div>
+
+        <div className="spot-split">
+          <div className="stat">
+            <div className="stat-label">14-day net savings</div>
+            <div className="stat-value" style={{ color: "#5bf0b5" }}>
+              ₹{fmt(savings)}
+            </div>
+          </div>
+          <div className="stat">
+            <div className="stat-label">Wash cost</div>
+            <div className="stat-value">₹{fmt(rec.cleaning_cost_inr)}</div>
+          </div>
+        </div>
+
+        {rows.length > 0 && (
+          <div>
+            <div className="strip" role="img" aria-label="14-day soiling outlook">
+              {rows.map((r, k) => {
+                const rain = Number(r.forecast_rain_mm) || 0;
+                return (
+                  <div
+                    key={r.date}
+                    className="strip-cell"
+                    data-rain={rain >= 5 ? "true" : "false"}
+                    data-wash={r.date === rec.recommended_date ? "true" : "false"}
+                    title={`${fmtDay(r.date)} · ${Number(r.predicted_soiling_pct).toFixed(1)}% loss · ${rain.toFixed(1)} mm rain`}
+                  >
+                    <span style={{ "--k": k, height: `${14 + 86 * ((Number(r.predicted_soiling_pct) || 0) / maxSoil)}%` }} />
+                  </div>
+                );
+              })}
+            </div>
+            <div className="strip-legend">
+              <span>
+                <i style={{ "--sw": "rgba(255,178,36,0.6)" }} />
+                Soiling
+              </span>
+              <span>
+                <i style={{ "--sw": "rgba(92,200,255,0.7)" }} />
+                Rain of 5 mm or more
+              </span>
+              <span>
+                <i style={{ "--sw": "#34e2a0" }} />
+                Wash day
+              </span>
+            </div>
+          </div>
+        )}
+
+        <div className="spot-foot">
+          <button className="btn btn-primary" onClick={onSend} disabled={sending}>
+            <Send size={15} />
+            {sending ? "Dispatching..." : "Send WhatsApp alert"}
+          </button>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function RevenueCard({ status, scale, tariff, tone, index }) {
+  const revenue = (Number(status.daily_revenue_loss_inr) || 0) * scale;
+  const anim = useCountUp(revenue, 1100);
+  const lost = (Number(status.last_24h_lost_kwh) || 0) * scale;
+  return (
+    <Card tone={tone} index={index} className="c-rev">
+      <div className="card-head">
+        <span className="card-title">Daily revenue bleed</span>
+        <div className="ic red">
+          <IndianRupee size={16} />
+        </div>
+      </div>
+      <div className="kpi-value" style={{ color: "#ff7d8c" }}>
+        ₹{fmt(anim, revenue < 1000 ? 1 : 0)}
+      </div>
+      <div className="kpi-sub">
+        {fmtEnergy(lost)} lost in 24h at ₹{tariff}/kWh
+      </div>
+    </Card>
+  );
+}
+
+function DustCard({ status, index }) {
+  const pm10 = Number(status.latest_pm10_ugm3) || 0;
+  const pos = clamp((pm10 / 300) * 100, 0, 100);
+  return (
+    <Card index={index} className="c-dust">
+      <div className="card-head">
+        <span className="card-title">Ambient dust</span>
+        <div className="ic">
+          <Wind size={16} />
+        </div>
+      </div>
+      <div className="kpi-value">
+        {status.latest_pm10_ugm3} <span className="kpi-unit">µg/m³</span>
+      </div>
+      <div className="kpi-sub">PM10 now</div>
+      <div className="meter" role="img" aria-label={`PM10 ${pm10} micrograms per cubic metre`}>
+        <span className="meter-limit" style={{ left: `${(100 / 300) * 100}%` }} title="24-hour PM10 limit of 100 µg/m³" />
+        <span className="meter-pin" style={{ left: `${pos}%` }} />
+      </div>
+      <div className="kpi-row">
+        <span>Coarse dust</span>
+        <strong>{status.latest_dust_ugm3} µg/m³</strong>
+      </div>
+    </Card>
+  );
+}
+
+function renderWhatsApp(text) {
+  return text.split(/(\*[^*\n]+\*)/g).map((part, i) =>
+    part.length > 2 && part.startsWith("*") && part.endsWith("*") ? <strong key={i}>{part.slice(1, -1)}</strong> : part
+  );
+}
+
+function Skeletons() {
+  return (
+    <>
+      <div className="card skeleton c-flow" style={{ minHeight: 340 }} />
+      <div className="card skeleton c-spot" style={{ minHeight: 340 }} />
+      <div className="card skeleton c-gauge" style={{ minHeight: 250 }} />
+      <div className="card skeleton c-rev" style={{ minHeight: 250 }} />
+      <div className="card skeleton c-dust" style={{ minHeight: 250 }} />
+      <div className="card skeleton c-chart-a" style={{ minHeight: 400 }} />
+      <div className="card skeleton c-chart-b" style={{ minHeight: 400 }} />
+    </>
+  );
+}
 
 export default function App() {
   const [fleetData, setFleetData] = useState(null);
@@ -38,12 +579,14 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // WhatsApp Alert state
   const [sendingAlert, setSendingAlert] = useState(false);
   const [alertResult, setAlertResult] = useState(null);
+  const [alertAt, setAlertAt] = useState(null);
+  const [copied, setCopied] = useState(false);
 
-  const scale = systemProfile === "commercial" ? 10.0 : 1.0;
-  const cleaningCost = systemProfile === "commercial" ? 1500 : 500;
+  const profile = PROFILES[systemProfile];
+  const scale = profile.scale;
+  const cleaningCost = profile.cost;
   const tariff = 6.5;
 
   const loadFleetAndSite = async (targetSite = selectedSite) => {
@@ -95,9 +638,19 @@ export default function App() {
     loadFleetAndSite(selectedSite);
   }, [selectedSite, systemProfile]);
 
+  useEffect(() => {
+    if (!alertResult) return undefined;
+    const onKey = (e) => {
+      if (e.key === "Escape") setAlertResult(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [alertResult]);
+
   const handleSendAlert = async () => {
     setSendingAlert(true);
     setAlertResult(null);
+    setCopied(false);
     try {
       const res = await fetch(`${API_BASE}/alerts/send`, {
         method: "POST",
@@ -116,539 +669,520 @@ export default function App() {
     } catch (err) {
       setAlertResult({ status: "error", note: err.message });
     } finally {
+      setAlertAt(new Date());
       setSendingAlert(false);
     }
   };
 
-  const getBadgeColor = (badge) =>
-    badge === "Clean" ? "#10b981" : badge === "Moderate" ? "#f59e0b" : "#ef4444";
+  const handleCopy = async () => {
+    const text = alertResult && alertResult.message_preview ? alertResult.message_preview : "";
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (err) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  };
+
+  const rows = recData && Array.isArray(recData.daily_economics) ? recData.daily_economics : [];
+  const recDate = recData ? recData.recommended_date : null;
+  const washRow = recDate ? rows.find((r) => r.date === recDate) : null;
+  const statusTone = statusData ? toneOf(statusData.status_badge) : "ok";
+  const ready = !loading && statusData && recData;
+
+  const peakLoss = rows.reduce((m, r) => Math.max(m, Number(r.predicted_soiling_pct) || 0), 0);
+  const washOffDays = rows.filter((r) => (Number(r.forecast_rain_mm) || 0) >= 5).length;
+  const breakEvenRow = rows.find((r) => (Number(r.cumulative_loss_inr) || 0) >= cleaningCost);
+
+  const soilingFields = [
+    { key: "predicted_soiling_pct", label: "Soiling loss", color: "#ffb224", fmt: (v) => `${Number(v).toFixed(2)}%` },
+    { key: "forecast_rain_mm", label: "Forecast rain", color: "#5cc8ff", fmt: (v) => `${Number(v || 0).toFixed(1)} mm` },
+  ];
+  const lossFields = [
+    { key: "cumulative_loss_inr", label: "Cumulative loss", color: "#ff5a6e", fmt: (v) => `₹${fmt(v)}` },
+    { key: "predicted_soiling_pct", label: "Soiling loss", color: "#ffb224", fmt: (v) => `${Number(v).toFixed(2)}%` },
+  ];
+  const axisTick = { fill: "#8c98aa", fontSize: 11 };
+
+  const alertTone =
+    alertResult && alertResult.status === "sent" ? "ok" : alertResult && alertResult.status === "simulated" ? "warn" : "crit";
+  const alertTime = (alertAt || new Date()).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
 
   return (
-    <div style={{ maxWidth: "1320px", margin: "0 auto", padding: "24px" }}>
-      {/* Top Header */}
-      <header
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: "16px",
-          paddingBottom: "20px",
-          borderBottom: "1px solid #1e293b",
-          marginBottom: "24px",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-          <div
-            style={{
-              background: "linear-gradient(135deg, #f59e0b, #ea580c)",
-              padding: "10px",
-              borderRadius: "12px",
-              display: "flex",
-            }}
-          >
-            <Sun size={26} color="#fff" />
+    <div className="shell">
+      <header className="topbar">
+        <div className="brand">
+          <div className="brand-mark">
+            <Sun size={24} color="#1c1000" strokeWidth={2.4} />
           </div>
           <div>
-            <h1 style={{ fontSize: "1.4rem", fontWeight: 700 }}>SolarClean AI Optimizer</h1>
-            <p style={{ fontSize: "0.85rem", color: "#94a3b8" }}>
-              Multi-Site Fleet Analytics, Soiling Forecast & Automated WhatsApp Alerts
-            </p>
+            <h1>
+              SolarClean AI
+              <span className="live-chip">
+                <span className="live-dot" />
+                Live telemetry
+              </span>
+            </h1>
+            <p>Soiling intelligence and wash scheduling for solar fleets</p>
           </div>
         </div>
 
-        {/* Global Controls & WhatsApp Alert Trigger */}
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px" }}>
-          <select
-            value={systemProfile}
-            onChange={(e) => setSystemProfile(e.target.value)}
-            style={selectStyle}
-          >
-            <option value="rooftop">5 kW Rooftop (₹500/wash)</option>
-            <option value="commercial">50 kW Commercial (₹1,500/wash)</option>
-          </select>
+        <div className="controls">
+          <div className="seg" role="group" aria-label="System size">
+            {Object.entries(PROFILES).map(([key, p]) => (
+              <button key={key} aria-pressed={systemProfile === key} onClick={() => setSystemProfile(key)}>
+                <span className="seg-name">{p.label}</span>
+                <span className="seg-sub">₹{fmt(p.cost)}/wash</span>
+              </button>
+            ))}
+          </div>
 
           <button
-            onClick={handleSendAlert}
-            disabled={sendingAlert}
-            style={{ ...buttonStyle, background: "#059669" }}
+            className="btn"
+            onClick={() => loadFleetAndSite(selectedSite)}
+            disabled={loading}
+            aria-label="Sync telemetry"
           >
-            <Send size={15} />
-            {sendingAlert
-              ? "Sending..."
-              : `WhatsApp Alert (${selectedSite.split("_")[0].toUpperCase()})`}
-          </button>
-
-          <button onClick={() => loadFleetAndSite(selectedSite)} style={buttonStyle}>
-            <RefreshCw size={15} />
-            Refresh
+            <span className={loading ? "spin" : ""} style={{ display: "flex" }}>
+              <RefreshCw size={15} />
+            </span>
+            Sync
           </button>
         </div>
       </header>
 
-      {/* WhatsApp Alert Delivery Feedback Banner */}
-      {alertResult && (
-        <div
-          style={{
-            background: alertResult.status === "error" ? "#450a0a" : "#064e3b",
-            border: `1px solid ${alertResult.status === "error" ? "#dc2626" : "#10b981"}`,
-            borderRadius: "12px",
-            padding: "16px 20px",
-            marginBottom: "20px",
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "flex-start",
-            gap: "16px",
-          }}
-        >
-          <div>
-            <div style={{ fontWeight: 700, marginBottom: "6px", color: "#ecfdf5" }}>
-              {alertResult.status === "sent"
-                ? "Live WhatsApp Alert Delivered!"
-                : alertResult.status === "simulated"
-                ? `WhatsApp Alert Preview (${alertResult.mode})`
-                : "WhatsApp Alert Delivery Error"}
-            </div>
-            {alertResult.note && (
-              <div style={{ fontSize: "0.82rem", color: "#a7f3d0", marginBottom: "8px" }}>
-                {alertResult.note}
-              </div>
-            )}
-            {alertResult.message_preview && (
-              <pre
-                style={{
-                  background: "#022c22",
-                  padding: "10px 14px",
-                  borderRadius: "8px",
-                  fontSize: "0.82rem",
-                  whiteSpace: "pre-wrap",
-                  color: "#d1fae5",
-                  fontFamily: "inherit",
-                }}
-              >
-                {alertResult.message_preview}
-              </pre>
-            )}
-          </div>
-          <button
-            onClick={() => setAlertResult(null)}
-            style={{
-              background: "transparent",
-              border: "none",
-              color: "#a7f3d0",
-              cursor: "pointer",
-              fontWeight: 700,
-              fontSize: "1rem",
-            }}
-          >
-            ✕
+      {error && (
+        <div className="notice" role="alert">
+          <span className="notice-text">
+            <AlertTriangle size={17} />
+            <span>
+              <strong>Connection problem:</strong> {error}
+            </span>
+          </span>
+          <button className="btn btn-sm" onClick={() => loadFleetAndSite(selectedSite)}>
+            Retry
           </button>
         </div>
       )}
 
-      {error && (
-        <div
-          style={{
-            background: "#450a0a",
-            border: "1px solid #dc2626",
-            padding: "14px 18px",
-            borderRadius: "10px",
-            marginBottom: "20px",
-            color: "#fecaca",
-          }}
-        >
-          <strong>Connection Notice:</strong> {error}
-        </div>
-      )}
+      <main className="bento" key={`${selectedSite}-${systemProfile}-${ready ? "ready" : "wait"}`}>
+        {loading && <Skeletons />}
 
-      {/* Multi-Site Installer Fleet Table */}
-      {fleetData && fleetData.sites && fleetData.sites.length > 0 && (
-        <section style={{ ...cardStyle, marginBottom: "24px" }}>
-          <div
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: "12px",
-              marginBottom: "16px",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-              <Layers size={20} color="#38bdf8" />
-              <div>
-                <h2 style={{ fontSize: "1.1rem", fontWeight: 700 }}>
-                  Multi-Site Fleet Overview ({fleetData.total_sites} Active Sites)
-                </h2>
-                <p style={{ fontSize: "0.8rem", color: "#94a3b8" }}>
-                  Click any site row below to inspect its 14-day soiling forecast and break-even curves
-                </p>
-              </div>
+        {!loading && (!statusData || !recData) && (
+          <Card className="empty" index={0}>
+            <div className="ic amber" style={{ width: 44, height: 44, borderRadius: 13 }}>
+              <Activity size={22} />
             </div>
+            <h2>No telemetry to show yet</h2>
+            <p>Check that the FastAPI server is running at {API_BASE} and that this site has sent readings, then sync again.</p>
+            <button className="btn" onClick={() => loadFleetAndSite(selectedSite)}>
+              <RefreshCw size={15} />
+              Sync again
+            </button>
+          </Card>
+        )}
 
-            <div style={{ display: "flex", gap: "20px", fontSize: "0.88rem" }}>
-              <div>
-                <span style={{ color: "#94a3b8" }}>Sites Needing Action: </span>
-                <strong style={{ color: "#ef4444" }}>{fleetData.action_needed_count}</strong>
-              </div>
-              <div>
-                <span style={{ color: "#94a3b8" }}>Fleet Daily Loss: </span>
-                <strong style={{ color: "#f87171" }}>
-                  ₹{fleetData.fleet_daily_loss_inr.toLocaleString("en-IN")}/day
-                </strong>
-              </div>
-              <div>
-                <span style={{ color: "#94a3b8" }}>14-Day Fleet Savings: </span>
-                <strong style={{ color: "#10b981" }}>
-                  ₹{fleetData.fleet_14d_potential_savings_inr.toLocaleString("en-IN")}
-                </strong>
-              </div>
-            </div>
-          </div>
+        {ready && (
+          <>
+            <EnergyFlow
+              status={statusData}
+              profile={profile}
+              scale={scale}
+              site={selectedSite}
+              modelSource={forecastData ? forecastData.model_source : null}
+              tone={statusTone}
+              index={0}
+            />
 
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
-              <thead>
-                <tr style={{ borderBottom: "1px solid #334155", color: "#94a3b8", fontSize: "0.82rem" }}>
-                  <th style={thStyle}>Site ID</th>
-                  <th style={thStyle}>City</th>
-                  <th style={thStyle}>Soiling %</th>
-                  <th style={thStyle}>Status</th>
-                  <th style={thStyle}>Daily Loss</th>
-                  <th style={thStyle}>Recommended Action</th>
-                  <th style={thStyle}>14d Net Savings</th>
-                </tr>
-              </thead>
-              <tbody>
-                {fleetData.sites.map((site) => {
-                  const isSelected = site.site_id === selectedSite;
-                  const bColor = getBadgeColor(site.status_badge);
-                  return (
-                    <tr
-                      key={site.site_id}
-                      onClick={() => setSelectedSite(site.site_id)}
-                      style={{
-                        borderBottom: "1px solid #1e293b",
-                        background: isSelected ? "#0f172a" : "transparent",
-                        cursor: "pointer",
-                        transition: "background 0.15s",
-                      }}
-                    >
-                      <td style={{ ...tdStyle, fontWeight: 700, color: isSelected ? "#f59e0b" : "#f8fafc" }}>
-                        {isSelected ? "▶ " : ""}
-                        {site.site_id}
-                      </td>
-                      <td style={{ ...tdStyle, textTransform: "capitalize" }}>{site.city}</td>
-                      <td style={{ ...tdStyle, fontWeight: 700 }}>{site.current_soiling_pct}%</td>
-                      <td style={tdStyle}>
-                        <span
-                          style={{
-                            background: `${bColor}22`,
-                            color: bColor,
-                            padding: "3px 10px",
-                            borderRadius: "999px",
-                            fontSize: "0.75rem",
-                            fontWeight: 700,
-                          }}
-                        >
-                          {site.status_badge}
-                        </span>
-                      </td>
-                      <td style={{ ...tdStyle, color: "#f87171" }}>
-                        ₹{site.daily_revenue_loss_inr.toFixed(1)}/day
-                      </td>
-                      <td style={{ ...tdStyle, fontWeight: 600 }}>{site.recommendation}</td>
-                      <td style={{ ...tdStyle, color: "#10b981", fontWeight: 700 }}>
-                        ₹{site.estimated_net_savings_inr.toLocaleString("en-IN")}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
+            <Spotlight rec={recData} rows={rows} onSend={handleSendAlert} sending={sendingAlert} index={1} />
 
-      {loading || !statusData || !recData ? (
-        <div style={{ textAlign: "center", padding: "60px", color: "#94a3b8" }}>
-          Loading site telemetry and 14-day optimization forecast...
-        </div>
-      ) : (
-        <>
-          {/* Selected Site Action Banner */}
-          <div
-            style={{
-              background: recData.recommended_date
-                ? "linear-gradient(135deg, #1e293b 0%, #0f172a 100%)"
-                : "#1e293b",
-              border: recData.recommended_date ? "1px solid #f59e0b" : "1px solid #334155",
-              borderRadius: "14px",
-              padding: "22px 26px",
-              marginBottom: "24px",
-              display: "flex",
-              flexWrap: "wrap",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: "20px",
-            }}
-          >
-            <div style={{ flex: "1 1 500px" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
-                <CalendarCheck size={20} color="#f59e0b" />
-                <span
-                  style={{
-                    fontSize: "0.8rem",
-                    textTransform: "uppercase",
-                    letterSpacing: "0.08em",
-                    color: "#f59e0b",
-                    fontWeight: 700,
-                  }}
-                >
-                  {selectedSite.toUpperCase()} • {forecastData?.model_source}
-                </span>
-              </div>
-              <h2 style={{ fontSize: "1.75rem", fontWeight: 800, marginBottom: "6px" }}>
-                {recData.recommendation}
-              </h2>
-              <p style={{ color: "#cbd5e1", fontSize: "0.95rem" }}>{recData.reason}</p>
-            </div>
-
-            <div
-              style={{
-                display: "flex",
-                gap: "16px",
-                background: "#0f172a",
-                padding: "16px 22px",
-                borderRadius: "12px",
-                border: "1px solid #1e293b",
-              }}
-            >
-              <div>
-                <div style={{ fontSize: "0.8rem", color: "#94a3b8" }}>14-Day Net Savings</div>
-                <div style={{ fontSize: "1.5rem", fontWeight: 800, color: "#10b981" }}>
-                  ₹{recData.estimated_net_savings_inr.toLocaleString("en-IN")}
-                </div>
-              </div>
-              <div style={{ width: "1px", background: "#334155" }} />
-              <div>
-                <div style={{ fontSize: "0.8rem", color: "#94a3b8" }}>Wash Cost</div>
-                <div style={{ fontSize: "1.5rem", fontWeight: 700, color: "#f8fafc" }}>
-                  ₹{recData.cleaning_cost_inr.toLocaleString("en-IN")}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* 4 Live Site KPI Cards */}
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
-              gap: "16px",
-              marginBottom: "24px",
-            }}
-          >
-            <div style={cardStyle}>
-              <div style={cardHeaderStyle}>
-                <span>Current Soiling Loss</span>
-                <span
-                  style={{
-                    background: `${getBadgeColor(statusData.status_badge)}22`,
-                    color: getBadgeColor(statusData.status_badge),
-                    padding: "2px 10px",
-                    borderRadius: "999px",
-                    fontSize: "0.75rem",
-                    fontWeight: 700,
-                  }}
-                >
+            <Card tone={statusTone} index={2} className="c-gauge">
+              <div className="card-head">
+                <span className="card-title">Array soiling state</span>
+                <span className="badge" data-tone={statusTone}>
                   {statusData.status_badge}
                 </span>
               </div>
-              <div style={{ fontSize: "2rem", fontWeight: 800, margin: "6px 0" }}>
-                {statusData.current_soiling_pct}%
+              <SoilingGauge pct={Number(statusData.current_soiling_pct) || 0} tone={statusTone} />
+              <div className="kpi-row" style={{ marginTop: 14 }}>
+                <span>Efficiency ratio</span>
+                <strong>{(statusData.soiling_ratio * 100).toFixed(1)}%</strong>
               </div>
-              <div style={{ fontSize: "0.82rem", color: "#94a3b8" }}>
-                Soiling Ratio: {(statusData.soiling_ratio * 100).toFixed(1)}% efficiency
-              </div>
-            </div>
+            </Card>
 
-            <div style={cardStyle}>
-              <div style={cardHeaderStyle}>
-                <span>Daily Revenue Lost</span>
-                <IndianRupee size={18} color="#ef4444" />
-              </div>
-              <div style={{ fontSize: "2rem", fontWeight: 800, margin: "6px 0", color: "#f87171" }}>
-                ₹{(statusData.daily_revenue_loss_inr * scale).toFixed(1)}
-              </div>
-              <div style={{ fontSize: "0.82rem", color: "#94a3b8" }}>
-                {(statusData.last_24h_lost_kwh * scale).toFixed(2)} kWh lost in last 24h (@ ₹{tariff}/kWh)
-              </div>
-            </div>
+            <RevenueCard status={statusData} scale={scale} tariff={tariff} tone={statusTone} index={3} />
 
-            <div style={cardStyle}>
-              <div style={cardHeaderStyle}>
-                <span>Ambient Dust & PM10</span>
-                <Wind size={18} color="#38bdf8" />
-              </div>
-              <div style={{ fontSize: "2rem", fontWeight: 800, margin: "6px 0" }}>
-                {statusData.latest_pm10_ugm3} <span style={{ fontSize: "1rem", fontWeight: 400 }}>µg/m³</span>
-              </div>
-              <div style={{ fontSize: "0.82rem", color: "#94a3b8" }}>
-                Coarse Dust: {statusData.latest_dust_ugm3} µg/m³
-              </div>
-            </div>
+            <DustCard status={statusData} index={4} />
 
-            <div style={cardStyle}>
-              <div style={cardHeaderStyle}>
-                <span>Latest Sensor Sync</span>
-                {statusData.status_badge === "Clean" ? (
-                  <CheckCircle2 size={18} color="#10b981" />
-                ) : (
-                  <AlertTriangle size={18} color="#f59e0b" />
-                )}
+            <Card index={5} className="c-chart-a">
+              <div className="chart-top">
+                <div>
+                  <h3>14-day soiling and rain wash-off</h3>
+                  <p>Projected panel loss against forecast rainfall. Rain of 5 mm or more starts to clean the glass.</p>
+                </div>
+                <div className="chips">
+                  <span className="chip">
+                    <i style={{ "--sw": "#ffb224" }} />
+                    Peak <strong>{peakLoss.toFixed(1)}%</strong>
+                  </span>
+                  <span className="chip">
+                    <i style={{ "--sw": "#5cc8ff" }} />
+                    Wash-off days <strong>{washOffDays}</strong>
+                  </span>
+                </div>
               </div>
-              <div style={{ fontSize: "1.15rem", fontWeight: 700, margin: "12px 0 8px" }}>
-                {statusData.last_updated.replace("T", " ")}
-              </div>
-              <div style={{ fontSize: "0.82rem", color: "#94a3b8", textTransform: "capitalize" }}>
-                Location: {statusData.city} ({scale === 10 ? "50 kW" : "5 kW"})
-              </div>
-            </div>
-          </div>
-
-          {/* Dual Interactive Charts */}
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(480px, 1fr))",
-              gap: "20px",
-            }}
-          >
-            <div style={cardStyle}>
-              <h3 style={{ fontSize: "1.05rem", fontWeight: 700, marginBottom: "4px" }}>
-                14-Day Soiling Trajectory & Rain Wash-Off Forecast
-              </h3>
-              <p style={{ fontSize: "0.82rem", color: "#94a3b8", marginBottom: "16px" }}>
-                Predicted panel soiling (%) vs. daily rainfall (mm)
-              </p>
-              <div style={{ width: "100%", height: 300 }}>
+              <div className="chart-box">
                 <ResponsiveContainer>
-                  <ComposedChart data={recData.daily_economics}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
-                    <XAxis dataKey="date" tick={{ fill: "#94a3b8", fontSize: 11 }} tickFormatter={(d) => d.slice(5)} />
-                    <YAxis yAxisId="left" tick={{ fill: "#94a3b8", fontSize: 11 }} unit="%" />
-                    <YAxis yAxisId="right" orientation="right" tick={{ fill: "#38bdf8", fontSize: 11 }} unit="mm" />
-                    <Tooltip contentStyle={{ backgroundColor: "#0f172a", borderColor: "#334155", color: "#f8fafc" }} />
-                    <Legend />
+                  <ComposedChart data={rows} margin={{ top: 34, right: 24, left: 0, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="soilFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#ffb224" stopOpacity={0.5} />
+                        <stop offset="100%" stopColor="#ffb224" stopOpacity={0.02} />
+                      </linearGradient>
+                      <linearGradient id="rainFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#5cc8ff" stopOpacity={0.9} />
+                        <stop offset="100%" stopColor="#5cc8ff" stopOpacity={0.15} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid vertical={false} stroke="rgba(140,152,170,0.14)" strokeDasharray="2 6" />
+                    <XAxis
+                      dataKey="date"
+                      tickFormatter={fmtShort}
+                      tick={axisTick}
+                      axisLine={false}
+                      tickLine={false}
+                      minTickGap={18}
+                    />
+                    <YAxis
+                      yAxisId="left"
+                      tick={{ fill: "#ffc247", fontSize: 11 }}
+                      tickFormatter={(v) => `${v}%`}
+                      axisLine={false}
+                      tickLine={false}
+                      width={44}
+                    />
+                    <YAxis
+                      yAxisId="right"
+                      orientation="right"
+                      tick={{ fill: "#5cc8ff", fontSize: 11 }}
+                      tickFormatter={(v) => `${v}mm`}
+                      axisLine={false}
+                      tickLine={false}
+                      width={48}
+                    />
+                    <Tooltip
+                      content={<ChartTip fields={soilingFields} recommendedDate={recDate} />}
+                      cursor={{ stroke: "rgba(255,255,255,0.22)", strokeDasharray: "3 4" }}
+                    />
+                    {washRow && (
+                      <ReferenceLine
+                        yAxisId="left"
+                        x={recDate}
+                        stroke="#34e2a0"
+                        strokeWidth={1.5}
+                        strokeDasharray="4 4"
+                        label={<WashLabel />}
+                      />
+                    )}
                     <Bar
                       yAxisId="right"
                       dataKey="forecast_rain_mm"
-                      name="Forecast Rain (mm)"
-                      fill="#38bdf8"
-                      opacity={0.5}
-                      radius={[4, 4, 0, 0]}
+                      fill="url(#rainFill)"
+                      radius={[5, 5, 0, 0]}
+                      barSize={14}
+                      animationDuration={900}
                     />
-                    <Line
+                    <Area
                       yAxisId="left"
                       type="monotone"
                       dataKey="predicted_soiling_pct"
-                      name="Soiling Loss (%)"
-                      stroke="#f59e0b"
+                      stroke="#ffb224"
                       strokeWidth={3}
-                      dot={{ r: 3 }}
+                      fill="url(#soilFill)"
+                      dot={{ r: 3, fill: "#ffb224", stroke: "#06080c", strokeWidth: 2 }}
+                      activeDot={(p) => <PulseDot cx={p.cx} cy={p.cy} color="#ffb224" />}
+                      animationDuration={1100}
                     />
+                    {washRow && (
+                      <ReferenceDot
+                        yAxisId="left"
+                        x={recDate}
+                        y={Number(washRow.predicted_soiling_pct) || 0}
+                        r={0}
+                        shape={(p) => <WashMarker cx={p.cx} cy={p.cy} />}
+                      />
+                    )}
                   </ComposedChart>
                 </ResponsiveContainer>
               </div>
-            </div>
+            </Card>
 
-            <div style={cardStyle}>
-              <h3 style={{ fontSize: "1.05rem", fontWeight: 700, marginBottom: "4px" }}>
-                Cumulative Financial Loss vs. Wash Break-Even (₹)
-              </h3>
-              <p style={{ fontSize: "0.82rem", color: "#94a3b8", marginBottom: "16px" }}>
-                Optimal clean triggers once cumulative lost revenue crosses the ₹{cleaningCost} wash line
-              </p>
-              <div style={{ width: "100%", height: 300 }}>
+            <Card index={6} className="c-chart-b">
+              <div className="chart-top">
+                <div>
+                  <h3>Cumulative loss against wash cost</h3>
+                  <p>A wash pays back once lost revenue passes the ₹{fmt(cleaningCost)} cost line.</p>
+                </div>
+                <div className="chips">
+                  <span className="chip">
+                    <i style={{ "--sw": breakEvenRow ? "#34e2a0" : "#5d6a7e" }} />
+                    {breakEvenRow ? (
+                      <>
+                        Breaks even <strong>{fmtShort(breakEvenRow.date)}</strong>
+                      </>
+                    ) : (
+                      "Stays under wash cost"
+                    )}
+                  </span>
+                </div>
+              </div>
+              <div className="chart-box">
                 <ResponsiveContainer>
-                  <AreaChart data={recData.daily_economics}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
-                    <XAxis dataKey="date" tick={{ fill: "#94a3b8", fontSize: 11 }} tickFormatter={(d) => d.slice(5)} />
-                    <YAxis tick={{ fill: "#94a3b8", fontSize: 11 }} unit="₹" />
-                    <Tooltip contentStyle={{ backgroundColor: "#0f172a", borderColor: "#334155", color: "#f8fafc" }} />
-                    <Legend />
+                  <AreaChart data={rows} margin={{ top: 34, right: 24, left: 0, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="lossFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#ff5a6e" stopOpacity={0.5} />
+                        <stop offset="100%" stopColor="#ff5a6e" stopOpacity={0.02} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid vertical={false} stroke="rgba(140,152,170,0.14)" strokeDasharray="2 6" />
+                    <XAxis
+                      dataKey="date"
+                      tickFormatter={fmtShort}
+                      tick={axisTick}
+                      axisLine={false}
+                      tickLine={false}
+                      minTickGap={18}
+                    />
+                    <YAxis
+                      tick={axisTick}
+                      tickFormatter={compactInr}
+                      axisLine={false}
+                      tickLine={false}
+                      width={56}
+                    />
+                    <Tooltip
+                      content={<ChartTip fields={lossFields} recommendedDate={recDate} />}
+                      cursor={{ stroke: "rgba(255,255,255,0.22)", strokeDasharray: "3 4" }}
+                    />
                     <ReferenceLine
                       y={cleaningCost}
-                      stroke="#10b981"
-                      strokeDasharray="5 5"
-                      label={{ value: `Wash Cost (₹${cleaningCost})`, fill: "#10b981", fontSize: 11 }}
+                      stroke="#34e2a0"
+                      strokeWidth={1.8}
+                      strokeDasharray="6 4"
+                      label={{
+                        value: `Wash cost ₹${fmt(cleaningCost)}`,
+                        position: "insideTopLeft",
+                        fill: "#34e2a0",
+                        fontSize: 11,
+                        fontWeight: 700,
+                      }}
                     />
+                    {washRow && (
+                      <ReferenceLine x={recDate} stroke="#34e2a0" strokeWidth={1.5} strokeDasharray="4 4" label={<WashLabel />} />
+                    )}
                     <Area
                       type="monotone"
                       dataKey="cumulative_loss_inr"
-                      name="Cumulative Loss (₹)"
-                      stroke="#ef4444"
-                      fill="#ef444433"
-                      strokeWidth={2.5}
+                      stroke="#ff5a6e"
+                      strokeWidth={3}
+                      fill="url(#lossFill)"
+                      dot={false}
+                      activeDot={(p) => <PulseDot cx={p.cx} cy={p.cy} color="#ff5a6e" />}
+                      animationDuration={1100}
                     />
+                    {washRow && (
+                      <ReferenceDot
+                        x={recDate}
+                        y={Number(washRow.cumulative_loss_inr) || 0}
+                        r={0}
+                        shape={(p) => <WashMarker cx={p.cx} cy={p.cy} />}
+                      />
+                    )}
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
+            </Card>
+          </>
+        )}
+
+        {fleetData && fleetData.sites && fleetData.sites.length > 0 && (
+          <Card index={7} className="c-fleet">
+            <div className="fleet-head">
+              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                <div className="ic">
+                  <Layers size={16} />
+                </div>
+                <div>
+                  <h2>Fleet command · {fleetData.total_sites} active sites</h2>
+                  <p className="small muted">Select a site to inspect its 14-day trajectory and wash economics</p>
+                </div>
+              </div>
+
+              <div className="fleet-stats">
+                <div className="fleet-stat">
+                  <span>Urgent sites</span>
+                  <span style={{ color: "#ff7d8c" }}>
+                    {fleetData.action_needed_count} / {fleetData.total_sites}
+                  </span>
+                </div>
+                <div className="fleet-stat">
+                  <span>Fleet bleed</span>
+                  <span style={{ color: "#ff7d8c" }}>₹{fleetData.fleet_daily_loss_inr.toLocaleString("en-IN")}/day</span>
+                </div>
+                <div className="fleet-stat">
+                  <span>14-day recoverable</span>
+                  <span style={{ color: "#5bf0b5" }}>+₹{fleetData.fleet_14d_potential_savings_inr.toLocaleString("en-IN")}</span>
+                </div>
+              </div>
             </div>
-          </div>
+
+            <div className="table-wrap">
+              <table className="matrix">
+                <thead>
+                  <tr>
+                    <th>Site</th>
+                    <th>Region</th>
+                    <th>Soiling loss</th>
+                    <th>Condition</th>
+                    <th>Daily revenue loss</th>
+                    <th>AI wash schedule</th>
+                    <th>14-day net gain</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {fleetData.sites.map((site) => {
+                    const isSelected = site.site_id === selectedSite;
+                    const tone = toneOf(site.status_badge);
+                    return (
+                      <tr
+                        key={site.site_id}
+                        className="row"
+                        data-tone={tone}
+                        tabIndex={0}
+                        aria-selected={isSelected}
+                        onClick={() => setSelectedSite(site.site_id)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setSelectedSite(site.site_id);
+                          }
+                        }}
+                      >
+                        <td>
+                          <span className="site-cell" style={{ color: isSelected ? "#ffc247" : "#e8edf4" }}>
+                            <span className="site-dot" />
+                            {site.site_id}
+                          </span>
+                        </td>
+                        <td style={{ textTransform: "capitalize", color: "#b4becc" }}>{site.city}</td>
+                        <td>
+                          <div className="loss-cell">
+                            {site.current_soiling_pct.toFixed(2)}%
+                            <span className="mini-bar">
+                              <span style={{ width: `${clamp((site.current_soiling_pct / 35) * 100, 2, 100)}%` }} />
+                            </span>
+                          </div>
+                        </td>
+                        <td>
+                          <span className="badge">{site.status_badge}</span>
+                        </td>
+                        <td className="mono" style={{ color: "#ff7d8c" }}>
+                          ₹{site.daily_revenue_loss_inr.toFixed(1)}/d
+                        </td>
+                        <td style={{ fontWeight: 600 }}>{site.recommendation}</td>
+                        <td className="mono" style={{ color: "#5bf0b5", fontWeight: 650 }}>
+                          +₹{site.estimated_net_savings_inr.toLocaleString("en-IN")}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        )}
+      </main>
+
+      {alertResult && (
+        <>
+          <div className="scrim" onClick={() => setAlertResult(null)} />
+          <aside className="drawer" role="dialog" aria-modal="true" aria-label="WhatsApp alert dispatch">
+            <div className="drawer-head">
+              <div>
+                <h2>
+                  {alertResult.status === "sent" ? (
+                    <Sparkles size={18} color="#34e2a0" />
+                  ) : alertResult.status === "simulated" ? (
+                    <MessageCircle size={18} color="#ffb224" />
+                  ) : (
+                    <AlertTriangle size={18} color="#ff5a6e" />
+                  )}
+                  {alertResult.status === "sent"
+                    ? "Alert delivered"
+                    : alertResult.status === "simulated"
+                    ? "Alert preview"
+                    : "Alert not delivered"}
+                </h2>
+                <div style={{ marginTop: 8 }} data-tone={alertTone}>
+                  <span className="badge">
+                    {alertResult.status === "simulated" && alertResult.mode ? `Simulated · ${alertResult.mode}` : alertResult.status}
+                  </span>
+                </div>
+              </div>
+              <button className="icon-btn" onClick={() => setAlertResult(null)} aria-label="Close alert panel">
+                <X size={16} />
+              </button>
+            </div>
+
+            {alertResult.note && <p className="drawer-note">{alertResult.note}</p>}
+
+            {alertResult.message_preview && (
+              <div className="wa-notif">
+                <div className="wa-top">
+                  <span className="wa-app">
+                    <MessageCircle size={13} />
+                  </span>
+                  WhatsApp
+                  <span className="when">now</span>
+                </div>
+                <div className="wa-sender">SolarClean AI</div>
+                <div className="wa-body">{renderWhatsApp(alertResult.message_preview)}</div>
+                <div className="wa-foot">
+                  {alertTime}
+                  {alertResult.status === "sent" ? <CheckCheck size={15} className="read" /> : <Check size={15} />}
+                </div>
+              </div>
+            )}
+
+            <div className="drawer-actions">
+              {alertResult.message_preview ? (
+                <button className="btn btn-primary" onClick={handleCopy}>
+                  {copied ? <Check size={15} /> : <Copy size={15} />}
+                  {copied ? "Copied" : "Copy message"}
+                </button>
+              ) : (
+                <button className="btn btn-primary" onClick={handleSendAlert} disabled={sendingAlert}>
+                  <Send size={15} />
+                  {sendingAlert ? "Dispatching..." : "Try again"}
+                </button>
+              )}
+              <button className="btn" onClick={() => setAlertResult(null)}>
+                Close
+              </button>
+            </div>
+          </aside>
         </>
       )}
     </div>
   );
 }
-
-const cardStyle = {
-  background: "#1e293b",
-  border: "1px solid #334155",
-  borderRadius: "14px",
-  padding: "20px",
-};
-
-const cardHeaderStyle = {
-  display: "flex",
-  justifyContent: "space-between",
-  alignItems: "center",
-  fontSize: "0.88rem",
-  color: "#94a3b8",
-  fontWeight: 600,
-};
-
-const selectStyle = {
-  background: "#1e293b",
-  color: "#f8fafc",
-  border: "1px solid #334155",
-  borderRadius: "8px",
-  padding: "8px 14px",
-  fontSize: "0.88rem",
-  cursor: "pointer",
-};
-
-const buttonStyle = {
-  display: "flex",
-  alignItems: "center",
-  gap: "6px",
-  background: "#2563eb",
-  color: "#fff",
-  border: "none",
-  borderRadius: "8px",
-  padding: "8px 14px",
-  fontSize: "0.88rem",
-  fontWeight: 600,
-  cursor: "pointer",
-};
-
-const thStyle = {
-  padding: "10px 12px",
-  fontWeight: 600,
-};
-
-const tdStyle = {
-  padding: "12px",
-  fontSize: "0.9rem",
-};
