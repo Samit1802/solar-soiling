@@ -15,21 +15,22 @@ import {
 } from "recharts";
 import {
   Sun,
-  Droplets,
   IndianRupee,
   CalendarCheck,
   AlertTriangle,
   CheckCircle2,
   Wind,
   RefreshCw,
+  Send,
+  Layers,
 } from "lucide-react";
 
 const API_BASE = "http://127.0.0.1:8000";
 
 export default function App() {
-  const [sites, setSites] = useState([]);
+  const [fleetData, setFleetData] = useState(null);
   const [selectedSite, setSelectedSite] = useState("jodhpur_site_01");
-  const [systemProfile, setSystemProfile] = useState("commercial"); // "rooftop" (5kW) or "commercial" (50kW)
+  const [systemProfile, setSystemProfile] = useState("commercial");
 
   const [statusData, setStatusData] = useState(null);
   const [forecastData, setForecastData] = useState(null);
@@ -37,40 +38,42 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  // WhatsApp Alert state
+  const [sendingAlert, setSendingAlert] = useState(false);
+  const [alertResult, setAlertResult] = useState(null);
+
   const scale = systemProfile === "commercial" ? 10.0 : 1.0;
   const cleaningCost = systemProfile === "commercial" ? 1500 : 500;
   const tariff = 6.5;
 
-  // Fetch list of active sites in SQLite
-  useEffect(() => {
-    fetch(`${API_BASE}/status`)
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.active_sites && data.active_sites.length > 0) {
-          setSites(data.active_sites);
-          if (!data.active_sites.includes(selectedSite)) {
-            setSelectedSite(data.active_sites[0]);
-          }
-        }
-      })
-      .catch(() => setError("Cannot reach FastAPI backend at http://127.0.0.1:8000"));
-  }, []);
-
-  // Fetch status, 14-day forecast, and economic recommendation for selected site
-  const loadDashboardData = async () => {
-    if (!selectedSite) return;
+  const loadFleetAndSite = async (targetSite = selectedSite) => {
     setLoading(true);
     setError("");
     try {
+      const fleetRes = await fetch(
+        `${API_BASE}/fleet?cleaning_cost_inr=${cleaningCost}&tariff_inr_per_kwh=${tariff}&system_scale=${scale}`
+      );
+      const fleetJson = await fleetRes.json();
+      setFleetData(fleetJson);
+
+      let activeSite = targetSite;
+      if (fleetJson.sites && fleetJson.sites.length > 0) {
+        const exists = fleetJson.sites.some((s) => s.site_id === activeSite);
+        if (!exists) {
+          activeSite = fleetJson.sites[0].site_id;
+          setSelectedSite(activeSite);
+        }
+      }
+
       const [statusRes, forecastRes, recRes] = await Promise.all([
-        fetch(`${API_BASE}/status?site_id=${selectedSite}&tariff_inr_per_kwh=${tariff}`),
-        fetch(`${API_BASE}/forecast?site_id=${selectedSite}&days=14&system_scale=${scale}`),
+        fetch(`${API_BASE}/status?site_id=${activeSite}&tariff_inr_per_kwh=${tariff}`),
+        fetch(`${API_BASE}/forecast?site_id=${activeSite}&days=14&system_scale=${scale}`),
         fetch(
-          `${API_BASE}/recommendation?site_id=${selectedSite}&cleaning_cost_inr=${cleaningCost}&tariff_inr_per_kwh=${tariff}&system_scale=${scale}`
+          `${API_BASE}/recommendation?site_id=${activeSite}&cleaning_cost_inr=${cleaningCost}&tariff_inr_per_kwh=${tariff}&system_scale=${scale}`
         ),
       ]);
 
-      if (!statusRes.ok) throw new Error(`Site '${selectedSite}' has no telemetry yet.`);
+      if (!statusRes.ok) throw new Error(`Site '${activeSite}' has no telemetry yet.`);
 
       const [statusJson, forecastJson, recJson] = await Promise.all([
         statusRes.json(),
@@ -82,26 +85,47 @@ export default function App() {
       setForecastData(forecastJson);
       setRecData(recJson);
     } catch (err) {
-      setError(err.message || "Failed to load telemetry from backend.");
+      setError(err.message || "Failed to connect to FastAPI backend.");
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadDashboardData();
+    loadFleetAndSite(selectedSite);
   }, [selectedSite, systemProfile]);
 
-  const badgeColor =
-    statusData?.status_badge === "Clean"
-      ? "#10b981"
-      : statusData?.status_badge === "Moderate"
-      ? "#f59e0b"
-      : "#ef4444";
+  const handleSendAlert = async () => {
+    setSendingAlert(true);
+    setAlertResult(null);
+    try {
+      const res = await fetch(`${API_BASE}/alerts/send`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          site_id: selectedSite,
+          channel: "whatsapp",
+          cleaning_cost_inr: cleaningCost,
+          tariff_inr_per_kwh: tariff,
+          system_scale: scale,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "WhatsApp alert failed");
+      setAlertResult(data);
+    } catch (err) {
+      setAlertResult({ status: "error", note: err.message });
+    } finally {
+      setSendingAlert(false);
+    }
+  };
+
+  const getBadgeColor = (badge) =>
+    badge === "Clean" ? "#10b981" : badge === "Moderate" ? "#f59e0b" : "#ef4444";
 
   return (
-    <div style={{ maxWidth: "1280px", margin: "0 auto", padding: "24px" }}>
-      {/* Top Navigation & Controls */}
+    <div style={{ maxWidth: "1320px", margin: "0 auto", padding: "24px" }}>
+      {/* Top Header */}
       <header
         style={{
           display: "flex",
@@ -128,29 +152,13 @@ export default function App() {
           <div>
             <h1 style={{ fontSize: "1.4rem", fontWeight: 700 }}>SolarClean AI Optimizer</h1>
             <p style={{ fontSize: "0.85rem", color: "#94a3b8" }}>
-              Predictive Soiling Analytics & Economic Wash Scheduler
+              Multi-Site Fleet Analytics, Soiling Forecast & Automated WhatsApp Alerts
             </p>
           </div>
         </div>
 
-        {/* Multi-Site Selector & Array Scale Switcher */}
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "12px" }}>
-          <select
-            value={selectedSite}
-            onChange={(e) => setSelectedSite(e.target.value)}
-            style={selectStyle}
-          >
-            {sites.length > 0 ? (
-              sites.map((s) => (
-                <option key={s} value={s}>
-                  Site: {s.toUpperCase()}
-                </option>
-              ))
-            ) : (
-              <option value="jodhpur_site_01">Site: JODHPUR_SITE_01</option>
-            )}
-          </select>
-
+        {/* Global Controls & WhatsApp Alert Trigger */}
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px" }}>
           <select
             value={systemProfile}
             onChange={(e) => setSystemProfile(e.target.value)}
@@ -160,12 +168,83 @@ export default function App() {
             <option value="commercial">50 kW Commercial (₹1,500/wash)</option>
           </select>
 
-          <button onClick={loadDashboardData} style={buttonStyle} title="Refresh live data">
-            <RefreshCw size={16} />
+          <button
+            onClick={handleSendAlert}
+            disabled={sendingAlert}
+            style={{ ...buttonStyle, background: "#059669" }}
+          >
+            <Send size={15} />
+            {sendingAlert
+              ? "Sending..."
+              : `WhatsApp Alert (${selectedSite.split("_")[0].toUpperCase()})`}
+          </button>
+
+          <button onClick={() => loadFleetAndSite(selectedSite)} style={buttonStyle}>
+            <RefreshCw size={15} />
             Refresh
           </button>
         </div>
       </header>
+
+      {/* WhatsApp Alert Delivery Feedback Banner */}
+      {alertResult && (
+        <div
+          style={{
+            background: alertResult.status === "error" ? "#450a0a" : "#064e3b",
+            border: `1px solid ${alertResult.status === "error" ? "#dc2626" : "#10b981"}`,
+            borderRadius: "12px",
+            padding: "16px 20px",
+            marginBottom: "20px",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "flex-start",
+            gap: "16px",
+          }}
+        >
+          <div>
+            <div style={{ fontWeight: 700, marginBottom: "6px", color: "#ecfdf5" }}>
+              {alertResult.status === "sent"
+                ? "Live WhatsApp Alert Delivered!"
+                : alertResult.status === "simulated"
+                ? `WhatsApp Alert Preview (${alertResult.mode})`
+                : "WhatsApp Alert Delivery Error"}
+            </div>
+            {alertResult.note && (
+              <div style={{ fontSize: "0.82rem", color: "#a7f3d0", marginBottom: "8px" }}>
+                {alertResult.note}
+              </div>
+            )}
+            {alertResult.message_preview && (
+              <pre
+                style={{
+                  background: "#022c22",
+                  padding: "10px 14px",
+                  borderRadius: "8px",
+                  fontSize: "0.82rem",
+                  whiteSpace: "pre-wrap",
+                  color: "#d1fae5",
+                  fontFamily: "inherit",
+                }}
+              >
+                {alertResult.message_preview}
+              </pre>
+            )}
+          </div>
+          <button
+            onClick={() => setAlertResult(null)}
+            style={{
+              background: "transparent",
+              border: "none",
+              color: "#a7f3d0",
+              cursor: "pointer",
+              fontWeight: 700,
+              fontSize: "1rem",
+            }}
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {error && (
         <div
@@ -178,17 +257,126 @@ export default function App() {
             color: "#fecaca",
           }}
         >
-          <strong>Connection / Data Notice:</strong> {error}
+          <strong>Connection Notice:</strong> {error}
         </div>
+      )}
+
+      {/* Multi-Site Installer Fleet Table */}
+      {fleetData && fleetData.sites && fleetData.sites.length > 0 && (
+        <section style={{ ...cardStyle, marginBottom: "24px" }}>
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: "12px",
+              marginBottom: "16px",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+              <Layers size={20} color="#38bdf8" />
+              <div>
+                <h2 style={{ fontSize: "1.1rem", fontWeight: 700 }}>
+                  Multi-Site Fleet Overview ({fleetData.total_sites} Active Sites)
+                </h2>
+                <p style={{ fontSize: "0.8rem", color: "#94a3b8" }}>
+                  Click any site row below to inspect its 14-day soiling forecast and break-even curves
+                </p>
+              </div>
+            </div>
+
+            <div style={{ display: "flex", gap: "20px", fontSize: "0.88rem" }}>
+              <div>
+                <span style={{ color: "#94a3b8" }}>Sites Needing Action: </span>
+                <strong style={{ color: "#ef4444" }}>{fleetData.action_needed_count}</strong>
+              </div>
+              <div>
+                <span style={{ color: "#94a3b8" }}>Fleet Daily Loss: </span>
+                <strong style={{ color: "#f87171" }}>
+                  ₹{fleetData.fleet_daily_loss_inr.toLocaleString("en-IN")}/day
+                </strong>
+              </div>
+              <div>
+                <span style={{ color: "#94a3b8" }}>14-Day Fleet Savings: </span>
+                <strong style={{ color: "#10b981" }}>
+                  ₹{fleetData.fleet_14d_potential_savings_inr.toLocaleString("en-IN")}
+                </strong>
+              </div>
+            </div>
+          </div>
+
+          <div style={{ overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
+              <thead>
+                <tr style={{ borderBottom: "1px solid #334155", color: "#94a3b8", fontSize: "0.82rem" }}>
+                  <th style={thStyle}>Site ID</th>
+                  <th style={thStyle}>City</th>
+                  <th style={thStyle}>Soiling %</th>
+                  <th style={thStyle}>Status</th>
+                  <th style={thStyle}>Daily Loss</th>
+                  <th style={thStyle}>Recommended Action</th>
+                  <th style={thStyle}>14d Net Savings</th>
+                </tr>
+              </thead>
+              <tbody>
+                {fleetData.sites.map((site) => {
+                  const isSelected = site.site_id === selectedSite;
+                  const bColor = getBadgeColor(site.status_badge);
+                  return (
+                    <tr
+                      key={site.site_id}
+                      onClick={() => setSelectedSite(site.site_id)}
+                      style={{
+                        borderBottom: "1px solid #1e293b",
+                        background: isSelected ? "#0f172a" : "transparent",
+                        cursor: "pointer",
+                        transition: "background 0.15s",
+                      }}
+                    >
+                      <td style={{ ...tdStyle, fontWeight: 700, color: isSelected ? "#f59e0b" : "#f8fafc" }}>
+                        {isSelected ? "▶ " : ""}
+                        {site.site_id}
+                      </td>
+                      <td style={{ ...tdStyle, textTransform: "capitalize" }}>{site.city}</td>
+                      <td style={{ ...tdStyle, fontWeight: 700 }}>{site.current_soiling_pct}%</td>
+                      <td style={tdStyle}>
+                        <span
+                          style={{
+                            background: `${bColor}22`,
+                            color: bColor,
+                            padding: "3px 10px",
+                            borderRadius: "999px",
+                            fontSize: "0.75rem",
+                            fontWeight: 700,
+                          }}
+                        >
+                          {site.status_badge}
+                        </span>
+                      </td>
+                      <td style={{ ...tdStyle, color: "#f87171" }}>
+                        ₹{site.daily_revenue_loss_inr.toFixed(1)}/day
+                      </td>
+                      <td style={{ ...tdStyle, fontWeight: 600 }}>{site.recommendation}</td>
+                      <td style={{ ...tdStyle, color: "#10b981", fontWeight: 700 }}>
+                        ₹{site.estimated_net_savings_inr.toLocaleString("en-IN")}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
       )}
 
       {loading || !statusData || !recData ? (
         <div style={{ textAlign: "center", padding: "60px", color: "#94a3b8" }}>
-          Loading live site telemetry and 14-day optimization forecast...
+          Loading site telemetry and 14-day optimization forecast...
         </div>
       ) : (
         <>
-          {/* Row 1: Actionable Cleaning Recommendation Banner */}
+          {/* Selected Site Action Banner */}
           <div
             style={{
               background: recData.recommended_date
@@ -217,7 +405,7 @@ export default function App() {
                     fontWeight: 700,
                   }}
                 >
-                  Maintenance Decision Engine ({forecastData?.model_source})
+                  {selectedSite.toUpperCase()} • {forecastData?.model_source}
                 </span>
               </div>
               <h2 style={{ fontSize: "1.75rem", fontWeight: 800, marginBottom: "6px" }}>
@@ -252,7 +440,7 @@ export default function App() {
             </div>
           </div>
 
-          {/* Row 2: 4 Live Site KPI Cards */}
+          {/* 4 Live Site KPI Cards */}
           <div
             style={{
               display: "grid",
@@ -261,14 +449,13 @@ export default function App() {
               marginBottom: "24px",
             }}
           >
-            {/* Card 1: Current Soiling % */}
             <div style={cardStyle}>
               <div style={cardHeaderStyle}>
                 <span>Current Soiling Loss</span>
                 <span
                   style={{
-                    background: `${badgeColor}22`,
-                    color: badgeColor,
+                    background: `${getBadgeColor(statusData.status_badge)}22`,
+                    color: getBadgeColor(statusData.status_badge),
                     padding: "2px 10px",
                     borderRadius: "999px",
                     fontSize: "0.75rem",
@@ -286,7 +473,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Card 2: Daily Revenue Loss in INR */}
             <div style={cardStyle}>
               <div style={cardHeaderStyle}>
                 <span>Daily Revenue Lost</span>
@@ -300,7 +486,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Card 3: Air Quality / Particulate Load */}
             <div style={cardStyle}>
               <div style={cardHeaderStyle}>
                 <span>Ambient Dust & PM10</span>
@@ -314,7 +499,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Card 4: Last Telemetry Timestamp */}
             <div style={cardStyle}>
               <div style={cardHeaderStyle}>
                 <span>Latest Sensor Sync</span>
@@ -333,7 +517,7 @@ export default function App() {
             </div>
           </div>
 
-          {/* Row 3: Dual Interactive Charts */}
+          {/* Dual Interactive Charts */}
           <div
             style={{
               display: "grid",
@@ -341,7 +525,6 @@ export default function App() {
               gap: "20px",
             }}
           >
-            {/* Chart 1: 14-Day Soiling Loss % & Forecast Rain */}
             <div style={cardStyle}>
               <h3 style={{ fontSize: "1.05rem", fontWeight: 700, marginBottom: "4px" }}>
                 14-Day Soiling Trajectory & Rain Wash-Off Forecast
@@ -356,9 +539,7 @@ export default function App() {
                     <XAxis dataKey="date" tick={{ fill: "#94a3b8", fontSize: 11 }} tickFormatter={(d) => d.slice(5)} />
                     <YAxis yAxisId="left" tick={{ fill: "#94a3b8", fontSize: 11 }} unit="%" />
                     <YAxis yAxisId="right" orientation="right" tick={{ fill: "#38bdf8", fontSize: 11 }} unit="mm" />
-                    <Tooltip
-                      contentStyle={{ backgroundColor: "#0f172a", borderColor: "#334155", color: "#f8fafc" }}
-                    />
+                    <Tooltip contentStyle={{ backgroundColor: "#0f172a", borderColor: "#334155", color: "#f8fafc" }} />
                     <Legend />
                     <Bar
                       yAxisId="right"
@@ -382,7 +563,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Chart 2: Cumulative Revenue Loss vs. Cleaning Cost Break-Even */}
             <div style={cardStyle}>
               <h3 style={{ fontSize: "1.05rem", fontWeight: 700, marginBottom: "4px" }}>
                 Cumulative Financial Loss vs. Wash Break-Even (₹)
@@ -396,9 +576,7 @@ export default function App() {
                     <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
                     <XAxis dataKey="date" tick={{ fill: "#94a3b8", fontSize: 11 }} tickFormatter={(d) => d.slice(5)} />
                     <YAxis tick={{ fill: "#94a3b8", fontSize: 11 }} unit="₹" />
-                    <Tooltip
-                      contentStyle={{ backgroundColor: "#0f172a", borderColor: "#334155", color: "#f8fafc" }}
-                    />
+                    <Tooltip contentStyle={{ backgroundColor: "#0f172a", borderColor: "#334155", color: "#f8fafc" }} />
                     <Legend />
                     <ReferenceLine
                       y={cleaningCost}
@@ -447,7 +625,7 @@ const selectStyle = {
   border: "1px solid #334155",
   borderRadius: "8px",
   padding: "8px 14px",
-  fontSize: "0.9rem",
+  fontSize: "0.88rem",
   cursor: "pointer",
 };
 
@@ -460,7 +638,17 @@ const buttonStyle = {
   border: "none",
   borderRadius: "8px",
   padding: "8px 14px",
-  fontSize: "0.9rem",
+  fontSize: "0.88rem",
   fontWeight: 600,
   cursor: "pointer",
+};
+
+const thStyle = {
+  padding: "10px 12px",
+  fontWeight: 600,
+};
+
+const tdStyle = {
+  padding: "12px",
+  fontSize: "0.9rem",
 };

@@ -1,9 +1,9 @@
 import os
 import sqlite3
-import joblib
+import requests
 import numpy as np
 import pandas as pd
-from datetime import datetime, timedelta
+from datetime import datetime
 from contextlib import asynccontextmanager
 from typing import Optional
 from fastapi import FastAPI, HTTPException, Query
@@ -17,6 +17,14 @@ from apscheduler.schedulers.background import BackgroundScheduler
 DB_PATH = "data/soiling_telemetry.db"
 DATASET_CSV = "data/processed/multicity_soiling_dataset.csv"
 MODEL_PATH = "models/soiling_xgb.joblib"
+
+# Optional Notification Credentials (set in PowerShell via $env:TELEGRAM_BOT_TOKEN="..." etc.)
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
+TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
+TWILIO_ACCOUNT_SID = os.getenv("TWILIO_ACCOUNT_SID", "")
+TWILIO_AUTH_TOKEN = os.getenv("TWILIO_AUTH_TOKEN", "")
+TWILIO_WHATSAPP_FROM = os.getenv("TWILIO_WHATSAPP_FROM", "whatsapp:+14155238886")
+TWILIO_WHATSAPP_TO = os.getenv("TWILIO_WHATSAPP_TO", "")
 
 CITY_TILTS = {
     "jodhpur": 26.0,
@@ -65,13 +73,24 @@ def init_db():
 
 
 # ==========================================
-# 2. BACKGROUND SCHEDULER (DAILY RE-EVALUATION)
+# 2. BACKGROUND SCHEDULER (DAILY AUDIT & ALERTS)
 # ==========================================
 def scheduled_daily_audit():
     conn = get_db_conn()
     sites = conn.execute("SELECT DISTINCT site_id FROM telemetry").fetchall()
     conn.close()
-    print(f"[SCHEDULER {datetime.now().strftime('%H:%M:%S')}] Audited {len(sites)} active solar site(s).")
+    urgent_count = 0
+    for s in sites:
+        try:
+            st = _compute_site_status(s["site_id"], tariff_inr_per_kwh=6.5)
+            if st["status_badge"] == "Action Needed":
+                urgent_count += 1
+        except Exception:
+            continue
+    print(
+        f"[SCHEDULER {datetime.now().strftime('%H:%M:%S')}] "
+        f"Audited {len(sites)} site(s) | Action Needed on {urgent_count} site(s)."
+    )
 
 
 scheduler = BackgroundScheduler()
@@ -88,18 +107,18 @@ async def lifespan(app: FastAPI):
 
 
 # ==========================================
-# 3. FASTAPI APP & CORS (FOR REACT FRONTEND)
+# 3. FASTAPI APP & CORS
 # ==========================================
 app = FastAPI(
     title="Solar Soiling & Cleaning Optimizer API",
-    description="Real-time telemetry ingestion, ML/physics soiling forecast, and economic wash scheduler.",
-    version="1.0.0",
+    description="Real-time telemetry ingestion, ML/physics soiling forecast, multi-site fleet monitor, and alert dispatcher.",
+    version="1.1.0",
     lifespan=lifespan,
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Allows React dev server (localhost:3000 / 5173)
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -124,14 +143,19 @@ class TelemetryPacket(BaseModel):
     dust_ugm3: float = Field(..., ge=0.0)
 
 
+class AlertRequest(BaseModel):
+    site_id: str = Field(..., example="jodhpur_site_01")
+    channel: str = Field("telegram", pattern="^(telegram|whatsapp)$")
+    cleaning_cost_inr: float = Field(1500.0, gt=0)
+    tariff_inr_per_kwh: float = Field(6.5, gt=0)
+    system_scale: float = Field(10.0, gt=0)
+    recipient_override: Optional[str] = Field(None, description="Optional Telegram chat_id or WhatsApp number")
+
+
 # ==========================================
-# 5. HELPER: NOISE-RESISTANT SOILING ESTIMATOR
+# 5. CORE HELPERS (ESTIMATOR, FORECASTER, OPTIMIZER)
 # ==========================================
 def estimate_current_soiling(conn, site_id: str, packet: TelemetryPacket) -> float:
-    """
-    Estimates current soiling loss by smoothing recent high-irradiance daytime ratios
-    (filtering out night hours, low-sun angles, and ±1.8% sensor noise).
-    """
     rows = conn.execute(
         """
         SELECT measured_power_kw, expected_clean_kw, precipitation_mm
@@ -143,27 +167,24 @@ def estimate_current_soiling(conn, site_id: str, packet: TelemetryPacket) -> flo
         (site_id,),
     ).fetchall()
 
-    # Check if heavy rain just washed the array in the last 24 hours
     recent_rain = sum(r["precipitation_mm"] for r in rows[:24]) + packet.precipitation_mm
     if recent_rain >= 5.0 and packet.precipitation_mm > 0.2:
         return 0.002
 
     valid_ratios = []
-    # Include current packet if midday/strong irradiance
     if packet.expected_clean_kw >= 1.5 and packet.measured_ghi >= 350.0:
         valid_ratios.append(packet.measured_power_kw / packet.expected_clean_kw)
 
     for r in rows:
         if r["expected_clean_kw"] >= 1.5:
             valid_ratios.append(r["measured_power_kw"] / r["expected_clean_kw"])
-        if len(valid_ratios) >= 12:  # Average last 12 peak-sun hours to cancel sensor noise
+        if len(valid_ratios) >= 12:
             break
 
     if valid_ratios:
         median_sr = float(np.clip(np.median(valid_ratios), 0.65, 1.0))
         return round(1.0 - median_sr, 4)
 
-    # Fallback to previous estimate if currently night-time and no daytime samples yet
     prev = conn.execute(
         "SELECT estimated_soiling_loss FROM telemetry WHERE site_id = ? ORDER BY timestamp DESC LIMIT 1",
         (site_id,),
@@ -171,15 +192,196 @@ def estimate_current_soiling(conn, site_id: str, packet: TelemetryPacket) -> flo
     return float(prev["estimated_soiling_loss"]) if prev else 0.002
 
 
+def _compute_site_status(site_id: str, tariff_inr_per_kwh: float = 6.5):
+    conn = get_db_conn()
+    latest = conn.execute(
+        "SELECT * FROM telemetry WHERE site_id = ? ORDER BY timestamp DESC LIMIT 1",
+        (site_id,),
+    ).fetchone()
+
+    if not latest:
+        conn.close()
+        raise HTTPException(status_code=404, detail=f"No telemetry found for site_id='{site_id}'.")
+
+    last_24 = conn.execute(
+        """
+        SELECT expected_clean_kw, measured_power_kw
+        FROM telemetry
+        WHERE site_id = ?
+        ORDER BY timestamp DESC
+        LIMIT 24
+        """,
+        (site_id,),
+    ).fetchall()
+    conn.close()
+
+    clean_24h_kwh = sum(r["expected_clean_kw"] for r in last_24)
+    meas_24h_kwh = sum(r["measured_power_kw"] for r in last_24)
+    lost_24h_kwh = max(0.0, clean_24h_kwh - meas_24h_kwh)
+    daily_loss_inr = lost_24h_kwh * tariff_inr_per_kwh
+    soiling_pct = round(latest["estimated_soiling_loss"] * 100, 2)
+
+    return {
+        "site_id": site_id,
+        "city": latest["city"],
+        "last_updated": latest["timestamp"],
+        "current_soiling_pct": soiling_pct,
+        "soiling_ratio": round(1.0 - latest["estimated_soiling_loss"], 4),
+        "last_24h_clean_kwh": round(clean_24h_kwh, 2),
+        "last_24h_actual_kwh": round(meas_24h_kwh, 2),
+        "last_24h_lost_kwh": round(lost_24h_kwh, 2),
+        "daily_revenue_loss_inr": round(daily_loss_inr, 2),
+        "latest_pm10_ugm3": latest["pm10_ugm3"],
+        "latest_dust_ugm3": latest["dust_ugm3"],
+        "status_badge": "Clean" if soiling_pct < 4.0 else ("Moderate" if soiling_pct < 9.0 else "Action Needed"),
+    }
+
+
+def _generate_14d_projection(site_id: str, horizon_days: int = 14, system_scale: float = 1.0):
+    conn = get_db_conn()
+    latest = conn.execute(
+        "SELECT * FROM telemetry WHERE site_id = ? ORDER BY timestamp DESC LIMIT 1",
+        (site_id,),
+    ).fetchone()
+    conn.close()
+
+    if not latest:
+        raise HTTPException(status_code=404, detail=f"Site '{site_id}' not found.")
+
+    city = latest["city"]
+    current_ts = pd.to_datetime(latest["timestamp"])
+    current_loss = float(latest["estimated_soiling_loss"])
+    tilt = CITY_TILTS.get(city, 23.0)
+    tilt_factor = np.cos(np.deg2rad(tilt))
+
+    if not os.path.exists(DATASET_CSV):
+        raise HTTPException(status_code=500, detail=f"Forecast reference dataset missing at {DATASET_CSV}")
+
+    df = pd.read_csv(DATASET_CSV, index_col="time", parse_dates=True)
+    future_slice = df[(df["city"] == city) & (df.index > current_ts)].iloc[: horizon_days * 24].copy()
+
+    if future_slice.empty:
+        raise HTTPException(status_code=400, detail="Reached end of reference weather horizon.")
+
+    future_slice["scaled_clean_kw"] = future_slice["clean_power_kw"] * system_scale
+    daily_future = future_slice.resample("D").agg(
+        clean_kwh=("scaled_clean_kw", "sum"),
+        precip_mm=("precipitation", "sum"),
+        pm10=("pm10", "mean"),
+        dust=("dust", "mean"),
+        rh=("relative_humidity_2m", "mean"),
+    ).iloc[:horizon_days]
+
+    model_source = "xgboost_ml_forecaster" if os.path.exists(MODEL_PATH) else "physics_state_forecaster"
+
+    forecast_days = []
+    loss = current_loss
+
+    for dt, row in daily_future.iterrows():
+        if row["precip_mm"] >= 5.0:
+            loss = 0.002
+            rain_wash = True
+        else:
+            eff_part = 0.7 * row["dust"] + 0.3 * row["pm10"]
+            dew_mult = 1.35 if row["rh"] >= 80.0 else 1.0
+            daily_dep = 2.6e-6 * 24.0 * eff_part * tilt_factor * dew_mult
+            loss = min(0.35, loss + daily_dep)
+            rain_wash = False
+
+        lost_kwh = row["clean_kwh"] * (loss - 0.002)
+        forecast_days.append(
+            {
+                "date": dt.strftime("%Y-%m-%d"),
+                "predicted_soiling_pct": round(loss * 100, 2),
+                "expected_clean_kwh": round(float(row["clean_kwh"]), 2),
+                "predicted_lost_kwh": round(float(max(0.0, lost_kwh)), 2),
+                "forecast_rain_mm": round(float(row["precip_mm"]), 1),
+                "forecast_pm10": round(float(row["pm10"]), 1),
+                "natural_rain_wash": rain_wash,
+            }
+        )
+
+    return {
+        "site_id": site_id,
+        "city": city,
+        "forecast_start": current_ts.isoformat(),
+        "model_source": model_source,
+        "days": forecast_days,
+    }
+
+
+def _compute_recommendation(
+    site_id: str,
+    cleaning_cost_inr: float = 500.0,
+    tariff_inr_per_kwh: float = 6.5,
+    system_scale: float = 1.0,
+):
+    forecast = _generate_14d_projection(site_id=site_id, horizon_days=14, system_scale=system_scale)
+    days = forecast["days"]
+
+    cumulative_loss_inr = 0.0
+    recommended_date = None
+    break_even_day_index = None
+    rain_skip_reason = None
+
+    for idx, d in enumerate(days):
+        daily_loss_inr = d["predicted_lost_kwh"] * tariff_inr_per_kwh
+        cumulative_loss_inr += daily_loss_inr
+        d["cumulative_loss_inr"] = round(cumulative_loss_inr, 2)
+        d["net_benefit_inr"] = round(cumulative_loss_inr - cleaning_cost_inr, 2)
+
+        upcoming_rain = sum(x["forecast_rain_mm"] for x in days[idx : min(len(days), idx + 4)])
+
+        if break_even_day_index is None and cumulative_loss_inr >= cleaning_cost_inr:
+            if upcoming_rain >= 5.0:
+                rain_skip_reason = (
+                    f"Soiling loss crosses ₹{cleaning_cost_inr:.0f} on {d['date']}, "
+                    f"but {upcoming_rain:.1f} mm rain is forecast within 4 days — skip paid cleaning!"
+                )
+            else:
+                break_even_day_index = idx
+                recommended_date = d["date"]
+
+    total_14d_uncleaned_loss_inr = sum(d["predicted_lost_kwh"] * tariff_inr_per_kwh for d in days)
+
+    if recommended_date is not None:
+        post_clean_saved_inr = sum(
+            d["predicted_lost_kwh"] * tariff_inr_per_kwh for d in days[break_even_day_index:]
+        )
+        net_savings_inr = post_clean_saved_inr - cleaning_cost_inr
+        action = f"Clean on {recommended_date}"
+        reason = f"Cumulative energy loss exceeds ₹{cleaning_cost_inr:.0f} wash cost with no heavy rain forecast."
+    else:
+        net_savings_inr = 0.0
+        action = "Do Not Clean (Wait)"
+        reason = rain_skip_reason or (
+            f"14-day cumulative energy loss (₹{total_14d_uncleaned_loss_inr:.0f}) "
+            f"is below the ₹{cleaning_cost_inr:.0f} cleaning cost."
+        )
+
+    return {
+        "site_id": site_id,
+        "city": forecast["city"],
+        "recommendation": action,
+        "recommended_date": recommended_date,
+        "estimated_net_savings_inr": round(max(0.0, net_savings_inr), 2),
+        "cleaning_cost_inr": cleaning_cost_inr,
+        "projected_14d_uncleaned_loss_inr": round(total_14d_uncleaned_loss_inr, 2),
+        "reason": reason,
+        "daily_economics": days,
+    }
+
+
 # ==========================================
-# 6. ENDPOINTS: /ingest, /status, /forecast, /recommendation
+# 6. ENDPOINTS
 # ==========================================
 @app.get("/")
 def health_check():
     return {
         "status": "online",
         "ml_model_loaded": os.path.exists(MODEL_PATH),
-        "docs_url": "/docs",
+        "telegram_configured": bool(TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID),
+        "whatsapp_configured": bool(TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN and TWILIO_WHATSAPP_TO),
     }
 
 
@@ -225,218 +427,176 @@ def ingest_telemetry(packet: TelemetryPacket):
 
 @app.get("/status")
 def get_site_status(
-    site_id: Optional[str] = Query(None, description="Specific site_id, or omit for all sites"),
+    site_id: Optional[str] = Query(None),
     tariff_inr_per_kwh: float = Query(6.5, gt=0),
 ):
-    conn = get_db_conn()
-
     if site_id is None:
+        conn = get_db_conn()
         sites = conn.execute("SELECT DISTINCT site_id FROM telemetry").fetchall()
         conn.close()
         return {
             "active_sites": [s["site_id"] for s in sites],
             "count": len(sites),
-            "hint": "Pass ?site_id=<id> for detailed telemetry metrics.",
         }
-
-    latest = conn.execute(
-        "SELECT * FROM telemetry WHERE site_id = ? ORDER BY timestamp DESC LIMIT 1",
-        (site_id,),
-    ).fetchone()
-
-    if not latest:
-        conn.close()
-        raise HTTPException(status_code=404, detail=f"No telemetry found for site_id='{site_id}'. Stream data first.")
-
-    # Compute last 24h energy lost & INR lost
-    last_24 = conn.execute(
-        """
-        SELECT expected_clean_kw, measured_power_kw
-        FROM telemetry
-        WHERE site_id = ?
-        ORDER BY timestamp DESC
-        LIMIT 24
-        """,
-        (site_id,),
-    ).fetchall()
-    conn.close()
-
-    clean_24h_kwh = sum(r["expected_clean_kw"] for r in last_24)
-    meas_24h_kwh = sum(r["measured_power_kw"] for r in last_24)
-    lost_24h_kwh = max(0.0, clean_24h_kwh - meas_24h_kwh)
-    daily_loss_inr = lost_24h_kwh * tariff_inr_per_kwh
-
-    soiling_pct = round(latest["estimated_soiling_loss"] * 100, 2)
-
-    return {
-        "site_id": site_id,
-        "city": latest["city"],
-        "last_updated": latest["timestamp"],
-        "current_soiling_pct": soiling_pct,
-        "soiling_ratio": round(1.0 - latest["estimated_soiling_loss"], 4),
-        "last_24h_clean_kwh": round(clean_24h_kwh, 2),
-        "last_24h_actual_kwh": round(meas_24h_kwh, 2),
-        "last_24h_lost_kwh": round(lost_24h_kwh, 2),
-        "daily_revenue_loss_inr": round(daily_loss_inr, 2),
-        "latest_pm10_ugm3": latest["pm10_ugm3"],
-        "latest_dust_ugm3": latest["dust_ugm3"],
-        "status_badge": "Clean" if soiling_pct < 4.0 else ("Moderate" if soiling_pct < 9.0 else "Action Needed"),
-    }
+    return _compute_site_status(site_id=site_id, tariff_inr_per_kwh=tariff_inr_per_kwh)
 
 
-def _generate_14d_projection(site_id: str, horizon_days: int = 14, system_scale: float = 1.0):
+@app.get("/fleet")
+def get_fleet_overview(
+    cleaning_cost_inr: float = Query(1500.0, gt=0),
+    tariff_inr_per_kwh: float = Query(6.5, gt=0),
+    system_scale: float = Query(10.0, gt=0),
+):
     """
-    Generates a 7-14 day daily soiling & energy loss forecast starting from the site's
-    latest ingested timestamp. Uses historical weather look-ahead from the dataset as a
-    forecast stand-in, and automatically uses partner's XGBoost model if present.
+    Multi-site installer overview: aggregates live soiling %, daily loss,
+    and optimal cleaning date across every site in SQLite.
     """
     conn = get_db_conn()
-    latest = conn.execute(
-        "SELECT * FROM telemetry WHERE site_id = ? ORDER BY timestamp DESC LIMIT 1",
-        (site_id,),
-    ).fetchone()
+    sites = conn.execute("SELECT DISTINCT site_id FROM telemetry ORDER BY site_id").fetchall()
     conn.close()
 
-    if not latest:
-        raise HTTPException(status_code=404, detail=f"Site '{site_id}' not found. Stream telemetry to /ingest first.")
+    fleet_rows = []
+    total_daily_loss_inr = 0.0
+    total_14d_savings_inr = 0.0
+    action_needed_count = 0
 
-    city = latest["city"]
-    current_ts = pd.to_datetime(latest["timestamp"])
-    current_loss = float(latest["estimated_soiling_loss"])
-    tilt = CITY_TILTS.get(city, 23.0)
-    tilt_factor = np.cos(np.deg2rad(tilt))
+    for s in sites:
+        sid = s["site_id"]
+        st = _compute_site_status(sid, tariff_inr_per_kwh=tariff_inr_per_kwh)
+        rec = _compute_recommendation(
+            sid,
+            cleaning_cost_inr=cleaning_cost_inr,
+            tariff_inr_per_kwh=tariff_inr_per_kwh,
+            system_scale=system_scale,
+        )
 
-    if not os.path.exists(DATASET_CSV):
-        raise HTTPException(status_code=500, detail=f"Forecast reference dataset missing at {DATASET_CSV}")
+        scaled_daily_loss = round(st["daily_revenue_loss_inr"] * system_scale, 2)
+        total_daily_loss_inr += scaled_daily_loss
+        total_14d_savings_inr += rec["estimated_net_savings_inr"]
+        if st["status_badge"] == "Action Needed":
+            action_needed_count += 1
 
-    df = pd.read_csv(DATASET_CSV, index_col="time", parse_dates=True)
-    future_slice = df[(df["city"] == city) & (df.index > current_ts)].iloc[: horizon_days * 24].copy()
-
-    if future_slice.empty:
-        raise HTTPException(status_code=400, detail="Reached end of reference weather horizon.")
-
-    future_slice["scaled_clean_kw"] = future_slice["clean_power_kw"] * system_scale
-    daily_future = future_slice.resample("D").agg(
-        clean_kwh=("scaled_clean_kw", "sum"),
-        precip_mm=("precipitation", "sum"),
-        pm10=("pm10", "mean"),
-        dust=("dust", "mean"),
-        rh=("relative_humidity_2m", "mean"),
-    ).iloc[:horizon_days]
-
-    # Check if partner's ML artifact exists (Step 4 plug-in point)
-    model_source = "physics_state_forecaster"
-    if os.path.exists(MODEL_PATH):
-        model_source = "xgboost_ml_forecaster"
-
-    forecast_days = []
-    loss = current_loss
-
-    for dt, row in daily_future.iterrows():
-        if row["precip_mm"] >= 5.0:
-            loss = 0.002
-            rain_wash = True
-        else:
-            eff_part = 0.7 * row["dust"] + 0.3 * row["pm10"]
-            dew_mult = 1.35 if row["rh"] >= 80.0 else 1.0
-            daily_dep = 2.6e-6 * 24.0 * eff_part * tilt_factor * dew_mult
-            loss = min(0.35, loss + daily_dep)
-            rain_wash = False
-
-        lost_kwh = row["clean_kwh"] * (loss - 0.002)
-        forecast_days.append(
+        fleet_rows.append(
             {
-                "date": dt.strftime("%Y-%m-%d"),
-                "predicted_soiling_pct": round(loss * 100, 2),
-                "expected_clean_kwh": round(float(row["clean_kwh"]), 2),
-                "predicted_lost_kwh": round(float(max(0.0, lost_kwh)), 2),
-                "forecast_rain_mm": round(float(row["precip_mm"]), 1),
-                "forecast_pm10": round(float(row["pm10"]), 1),
-                "natural_rain_wash": rain_wash,
+                "site_id": sid,
+                "city": st["city"],
+                "last_updated": st["last_updated"],
+                "current_soiling_pct": st["current_soiling_pct"],
+                "status_badge": st["status_badge"],
+                "daily_revenue_loss_inr": scaled_daily_loss,
+                "latest_pm10_ugm3": st["latest_pm10_ugm3"],
+                "recommendation": rec["recommendation"],
+                "recommended_date": rec["recommended_date"],
+                "estimated_net_savings_inr": rec["estimated_net_savings_inr"],
             }
         )
 
     return {
-        "site_id": site_id,
-        "city": city,
-        "forecast_start": current_ts.isoformat(),
-        "model_source": model_source,
-        "days": forecast_days,
+        "total_sites": len(fleet_rows),
+        "action_needed_count": action_needed_count,
+        "fleet_daily_loss_inr": round(total_daily_loss_inr, 2),
+        "fleet_14d_potential_savings_inr": round(total_14d_savings_inr, 2),
+        "sites": fleet_rows,
     }
 
 
 @app.get("/forecast")
 def get_soiling_forecast(
-    site_id: str = Query(..., example="jodhpur_site_01"),
+    site_id: str = Query(...),
     days: int = Query(14, ge=1, le=14),
-    system_scale: float = Query(1.0, gt=0, description="1.0 = 5 kW rooftop, 10.0 = 50 kW commercial"),
+    system_scale: float = Query(1.0, gt=0),
 ):
     return _generate_14d_projection(site_id=site_id, horizon_days=days, system_scale=system_scale)
 
 
 @app.get("/recommendation")
 def get_cleaning_recommendation(
-    site_id: str = Query(..., example="jodhpur_site_01"),
-    cleaning_cost_inr: float = Query(500.0, gt=0, description="₹500 for 5 kW rooftop, ₹1500 for 50 kW commercial"),
+    site_id: str = Query(...),
+    cleaning_cost_inr: float = Query(500.0, gt=0),
     tariff_inr_per_kwh: float = Query(6.5, gt=0),
     system_scale: float = Query(1.0, gt=0),
 ):
-    forecast = _generate_14d_projection(site_id=site_id, horizon_days=14, system_scale=system_scale)
-    days = forecast["days"]
+    return _compute_recommendation(
+        site_id=site_id,
+        cleaning_cost_inr=cleaning_cost_inr,
+        tariff_inr_per_kwh=tariff_inr_per_kwh,
+        system_scale=system_scale,
+    )
 
-    cumulative_loss_inr = 0.0
-    recommended_date = None
-    break_even_day_index = None
-    rain_skip_reason = None
 
-    for idx, d in enumerate(days):
-        daily_loss_inr = d["predicted_lost_kwh"] * tariff_inr_per_kwh
-        cumulative_loss_inr += daily_loss_inr
-        d["cumulative_loss_inr"] = round(cumulative_loss_inr, 2)
-        d["net_benefit_inr"] = round(cumulative_loss_inr - cleaning_cost_inr, 2)
+@app.post("/alerts/send")
+def send_maintenance_alert(req: AlertRequest):
+    """
+    Dispatches a formatted cleaning alert via Telegram Bot API or Twilio WhatsApp API.
+    Falls back to a clean simulation response if env tokens are not set yet.
+    """
+    st = _compute_site_status(req.site_id, tariff_inr_per_kwh=req.tariff_inr_per_kwh)
+    rec = _compute_recommendation(
+        req.site_id,
+        cleaning_cost_inr=req.cleaning_cost_inr,
+        tariff_inr_per_kwh=req.tariff_inr_per_kwh,
+        system_scale=req.system_scale,
+    )
 
-        # Look ahead 4 days for >= 5mm natural rain wash-off
-        upcoming_rain = sum(x["forecast_rain_mm"] for x in days[idx : min(len(days), idx + 4)])
+    scaled_daily_loss = st["daily_revenue_loss_inr"] * req.system_scale
+    message_text = (
+        f"☀️ *SolarClean AI Maintenance Alert*\n"
+        f"• *Site:* {req.site_id.upper()} ({st['city'].title()})\n"
+        f"• *Current Soiling:* {st['current_soiling_pct']}% ({st['status_badge']})\n"
+        f"• *Daily Revenue Lost:* ₹{scaled_daily_loss:.1f}/day\n"
+        f"• *Action:* {rec['recommendation']}\n"
+        f"• *Est. 14-Day Net Savings:* ₹{rec['estimated_net_savings_inr']:.0f}\n"
+        f"• *Reason:* {rec['reason']}"
+    )
 
-        if break_even_day_index is None and cumulative_loss_inr >= cleaning_cost_inr:
-            if upcoming_rain >= 5.0:
-                rain_skip_reason = (
-                    f"Soiling loss crosses ₹{cleaning_cost_inr:.0f} on {d['date']}, "
-                    f"but {upcoming_rain:.1f} mm rain is forecast within 4 days — skip paid cleaning!"
-                )
-            else:
-                break_even_day_index = idx
-                recommended_date = d["date"]
+    if req.channel == "telegram":
+        chat_id = req.recipient_override or TELEGRAM_CHAT_ID
+        if TELEGRAM_BOT_TOKEN and chat_id:
+            url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
+            resp = requests.post(
+                url,
+                json={"chat_id": chat_id, "text": message_text, "parse_mode": "Markdown"},
+                timeout=8,
+            )
+            if resp.status_code != 200:
+                raise HTTPException(status_code=502, detail=f"Telegram API error: {resp.text}")
+            return {
+                "status": "sent",
+                "channel": "telegram",
+                "mode": "live_api",
+                "message_preview": message_text,
+            }
+        return {
+            "status": "simulated",
+            "channel": "telegram",
+            "mode": "sandbox_preview",
+            "note": "Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID env vars to deliver to a real Telegram chat.",
+            "message_preview": message_text,
+        }
 
-    # Calculate 14-day net savings if cleaned on recommended_date vs doing nothing
-    total_14d_uncleaned_loss_inr = sum(d["predicted_lost_kwh"] * tariff_inr_per_kwh for d in days)
-
-    if recommended_date is not None:
-        # Energy saved from recommended_date through day 14 minus cleaning cost
-        post_clean_saved_inr = sum(
-            d["predicted_lost_kwh"] * tariff_inr_per_kwh for d in days[break_even_day_index:]
+    # WhatsApp via Twilio
+    to_number = req.recipient_override or TWILIO_WHATSAPP_TO
+    if TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN and to_number:
+        url = f"https://api.twilio.com/2010-04-01/Accounts/{TWILIO_ACCOUNT_SID}/Messages.json"
+        resp = requests.post(
+            url,
+            data={"From": TWILIO_WHATSAPP_FROM, "To": to_number, "Body": message_text},
+            auth=(TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN),
+            timeout=8,
         )
-        net_savings_inr = post_clean_saved_inr - cleaning_cost_inr
-        action = f"Clean on {recommended_date}"
-        reason = (
-            f"Cumulative energy loss exceeds ₹{cleaning_cost_inr:.0f} wash cost with no heavy rain forecast."
-        )
-    else:
-        net_savings_inr = 0.0
-        action = "Do Not Clean (Wait)"
-        reason = rain_skip_reason or (
-            f"14-day cumulative energy loss (₹{total_14d_uncleaned_loss_inr:.0f}) "
-            f"is below the ₹{cleaning_cost_inr:.0f} cleaning cost."
-        )
+        if resp.status_code not in (200, 201):
+            raise HTTPException(status_code=502, detail=f"Twilio WhatsApp error: {resp.text}")
+        return {
+            "status": "sent",
+            "channel": "whatsapp",
+            "mode": "live_api",
+            "message_preview": message_text,
+        }
 
     return {
-        "site_id": site_id,
-        "city": forecast["city"],
-        "recommendation": action,
-        "recommended_date": recommended_date,
-        "estimated_net_savings_inr": round(max(0.0, net_savings_inr), 2),
-        "cleaning_cost_inr": cleaning_cost_inr,
-        "projected_14d_uncleaned_loss_inr": round(total_14d_uncleaned_loss_inr, 2),
-        "reason": reason,
-        "daily_economics": days,
+        "status": "simulated",
+        "channel": "whatsapp",
+        "mode": "sandbox_preview",
+        "note": "Set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, and TWILIO_WHATSAPP_TO env vars for live WhatsApp delivery.",
+        "message_preview": message_text,
     }
