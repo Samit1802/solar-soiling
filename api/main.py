@@ -203,7 +203,7 @@ def estimate_current_soiling(conn, site_id: str, packet: TelemetryPacket) -> flo
     return float(prev["estimated_soiling_loss"]) if prev else 0.002
 
 
-def _compute_site_status(site_id: str, tariff_inr_per_kwh: float = 6.5):
+def _compute_site_status(site_id: str, tariff_inr_per_kwh: float = 6.5, system_scale: float = 1.0):
     conn = get_db_conn()
     latest = conn.execute(
         "SELECT * FROM telemetry WHERE site_id = ? ORDER BY timestamp DESC LIMIT 1",
@@ -226,22 +226,28 @@ def _compute_site_status(site_id: str, tariff_inr_per_kwh: float = 6.5):
     ).fetchall()
     conn.close()
 
-    clean_24h_kwh = sum(r["expected_clean_kw"] for r in last_24)
+    raw_clean_24h_kwh = sum(r["expected_clean_kw"] for r in last_24)
     meas_24h_kwh = sum(r["measured_power_kw"] for r in last_24)
-    lost_24h_kwh = max(0.0, clean_24h_kwh - meas_24h_kwh)
-    daily_loss_inr = lost_24h_kwh * tariff_inr_per_kwh
-    soiling_pct = round(latest["estimated_soiling_loss"] * 100, 2)
+    daily_clean_kwh = (
+        raw_clean_24h_kwh * system_scale
+        if raw_clean_24h_kwh > 0
+        else 5.0 * system_scale * 5.5
+    )
+    current_soiling_loss = float(latest["estimated_soiling_loss"])
+    daily_energy_loss_kwh = round(daily_clean_kwh * current_soiling_loss, 2)
+    daily_revenue_loss_inr = round(daily_energy_loss_kwh * tariff_inr_per_kwh, 2)
+    soiling_pct = round(current_soiling_loss * 100, 2)
 
     return {
         "site_id": site_id,
         "city": latest["city"],
         "last_updated": latest["timestamp"],
         "current_soiling_pct": soiling_pct,
-        "soiling_ratio": round(1.0 - latest["estimated_soiling_loss"], 4),
-        "last_24h_clean_kwh": round(clean_24h_kwh, 2),
-        "last_24h_actual_kwh": round(meas_24h_kwh, 2),
-        "last_24h_lost_kwh": round(lost_24h_kwh, 2),
-        "daily_revenue_loss_inr": round(daily_loss_inr, 2),
+        "soiling_ratio": round(1.0 - current_soiling_loss, 4),
+        "last_24h_clean_kwh": round(daily_clean_kwh, 2),
+        "last_24h_actual_kwh": round(meas_24h_kwh * system_scale, 2),
+        "last_24h_lost_kwh": daily_energy_loss_kwh,
+        "daily_revenue_loss_inr": daily_revenue_loss_inr,
         "latest_pm10_ugm3": latest["pm10_ugm3"],
         "latest_dust_ugm3": latest["dust_ugm3"],
         "status_badge": "Clean" if soiling_pct < 4.0 else ("Moderate" if soiling_pct < 9.0 else "Action Needed"),
@@ -487,6 +493,7 @@ def ingest_telemetry(packet: TelemetryPacket):
 def get_site_status(
     site_id: Optional[str] = Query(None),
     tariff_inr_per_kwh: float = Query(6.5, gt=0),
+    system_scale: float = Query(1.0, gt=0),
 ):
     if site_id is None:
         conn = get_db_conn()
@@ -496,7 +503,11 @@ def get_site_status(
             "active_sites": [s["site_id"] for s in sites],
             "count": len(sites),
         }
-    return _compute_site_status(site_id=site_id, tariff_inr_per_kwh=tariff_inr_per_kwh)
+    return _compute_site_status(
+        site_id=site_id,
+        tariff_inr_per_kwh=tariff_inr_per_kwh,
+        system_scale=system_scale,
+    )
 
 
 @app.get("/fleet")
@@ -520,7 +531,11 @@ def get_fleet_overview(
 
     for s in sites:
         sid = s["site_id"]
-        st = _compute_site_status(sid, tariff_inr_per_kwh=tariff_inr_per_kwh)
+        st = _compute_site_status(
+            sid,
+            tariff_inr_per_kwh=tariff_inr_per_kwh,
+            system_scale=system_scale,
+        )
         rec = _compute_recommendation(
             sid,
             cleaning_cost_inr=cleaning_cost_inr,
@@ -528,8 +543,9 @@ def get_fleet_overview(
             system_scale=system_scale,
         )
 
-        scaled_daily_loss = round(st["daily_revenue_loss_inr"] * system_scale, 2)
-        total_daily_loss_inr += scaled_daily_loss
+        daily_energy_loss_kwh = st["last_24h_lost_kwh"]
+        daily_revenue_loss_inr = st["daily_revenue_loss_inr"]
+        total_daily_loss_inr += daily_revenue_loss_inr
         total_14d_savings_inr += rec["estimated_net_savings_inr"]
         if st["status_badge"] == "Action Needed":
             action_needed_count += 1
@@ -541,7 +557,8 @@ def get_fleet_overview(
                 "last_updated": st["last_updated"],
                 "current_soiling_pct": st["current_soiling_pct"],
                 "status_badge": st["status_badge"],
-                "daily_revenue_loss_inr": scaled_daily_loss,
+                "daily_energy_loss_kwh": daily_energy_loss_kwh,
+                "daily_revenue_loss_inr": daily_revenue_loss_inr,
                 "latest_pm10_ugm3": st["latest_pm10_ugm3"],
                 "recommendation": rec["recommendation"],
                 "recommended_date": rec["recommended_date"],
