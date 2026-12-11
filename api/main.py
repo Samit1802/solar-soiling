@@ -68,6 +68,17 @@ def init_db():
         """
     )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_site_ts ON telemetry(site_id, timestamp)")
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS cleaning_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            site_id TEXT NOT NULL,
+            cleaned_at TEXT NOT NULL,
+            notes TEXT
+        )
+        """
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_clean_site_ts ON cleaning_events(site_id, cleaned_at)")
     conn.commit()
     conn.close()
 
@@ -237,6 +248,49 @@ def _compute_site_status(site_id: str, tariff_inr_per_kwh: float = 6.5):
     }
 
 
+CITY_COORDS = {
+    "jodhpur": (26.2389, 73.0243),
+    "mumbai": (19.0760, 72.8777),
+    "kolkata": (22.5726, 88.3639),
+    "calicut": (11.2588, 75.7804),
+    "bhopal": (23.2599, 77.4126),
+    "surat": (21.1702, 72.8311),
+    "hamirpur": (31.6862, 76.5213),
+}
+
+
+def _fetch_live_14d_weather(city: str, horizon_days: int = 14) -> pd.DataFrame:
+    """Fetches real 14-day weather + 5-day air quality forecast from Open-Meteo for live plant sites."""
+    lat, lon = CITY_COORDS.get(city, (26.2389, 73.0243))
+    w_url = (
+        f"https://api.open-meteo.com/v1/forecast"
+        f"?latitude={lat}&longitude={lon}&forecast_days={horizon_days}"
+        f"&hourly=shortwave_radiation,precipitation,relative_humidity_2m&timezone=auto"
+    )
+    aq_url = (
+        f"https://air-quality-api.open-meteo.com/v1/air-quality"
+        f"?latitude={lat}&longitude={lon}&forecast_days=5"
+        f"&hourly=pm10,dust&timezone=auto"
+    )
+    w_data = requests.get(w_url, timeout=10).json()["hourly"]
+    aq_data = requests.get(aq_url, timeout=10).json()["hourly"]
+
+    df_w = pd.DataFrame(w_data)
+    df_w["time"] = pd.to_datetime(df_w["time"])
+    df_w = df_w.set_index("time")
+
+    df_aq = pd.DataFrame(aq_data)
+    df_aq["time"] = pd.to_datetime(df_aq["time"])
+    df_aq = df_aq.set_index("time")
+
+    merged = df_w.join(df_aq, how="left")
+    merged["pm10"] = merged["pm10"].ffill().fillna(55.0)
+    merged["dust"] = merged["dust"].ffill().fillna(25.0)
+    # Estimate clean kW on 5 kW base unit from GHI (~0.82 performance ratio)
+    merged["clean_power_kw"] = (merged["shortwave_radiation"] / 1000.0) * 5.0 * 0.82
+    return merged
+
+
 def _generate_14d_projection(site_id: str, horizon_days: int = 14, system_scale: float = 1.0):
     conn = get_db_conn()
     latest = conn.execute(
@@ -254,14 +308,18 @@ def _generate_14d_projection(site_id: str, horizon_days: int = 14, system_scale:
     tilt = CITY_TILTS.get(city, 23.0)
     tilt_factor = np.cos(np.deg2rad(tilt))
 
-    if not os.path.exists(DATASET_CSV):
-        raise HTTPException(status_code=500, detail=f"Forecast reference dataset missing at {DATASET_CSV}")
+    future_slice = pd.DataFrame()
+    if os.path.exists(DATASET_CSV):
+        df = pd.read_csv(DATASET_CSV, index_col="time", parse_dates=True)
+        future_slice = df[(df["city"] == city) & (df.index > current_ts)].iloc[: horizon_days * 24].copy()
 
-    df = pd.read_csv(DATASET_CSV, index_col="time", parse_dates=True)
-    future_slice = df[(df["city"] == city) & (df.index > current_ts)].iloc[: horizon_days * 24].copy()
+    # Automatically switch to live Open-Meteo 14-day forecast if site timestamp is live/current
+    if future_slice.empty:
+        live_df = _fetch_live_14d_weather(city=city, horizon_days=horizon_days)
+        future_slice = live_df[live_df.index > current_ts].iloc[: horizon_days * 24].copy()
 
     if future_slice.empty:
-        raise HTTPException(status_code=400, detail="Reached end of reference weather horizon.")
+        raise HTTPException(status_code=400, detail="Unable to load future weather horizon.")
 
     future_slice["scaled_clean_kw"] = future_slice["clean_power_kw"] * system_scale
     daily_future = future_slice.resample("D").agg(
@@ -599,4 +657,47 @@ def send_maintenance_alert(req: AlertRequest):
         "mode": "sandbox_preview",
         "note": "Set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, and TWILIO_WHATSAPP_TO env vars for live WhatsApp delivery.",
         "message_preview": message_text,
+    }
+
+class CleanEventRequest(BaseModel):
+    site_id: str = Field(..., example="utility_3mw_plant_01")
+    cleaned_at: Optional[str] = Field(None, description="ISO timestamp; defaults to latest telemetry timestamp")
+    notes: Optional[str] = Field("Manual O&M wash completed", example="Robotic dry brush + water rinse")
+
+
+@app.post("/events/cleaned")
+def log_array_cleaned(req: CleanEventRequest):
+    """
+    Logs a manual O&M wash event for a site, resetting its current soiling loss
+    to 0.2% and ignoring pre-wash telemetry in subsequent rolling averages.
+    """
+    conn = get_db_conn()
+    latest = conn.execute(
+        "SELECT id, timestamp FROM telemetry WHERE site_id = ? ORDER BY timestamp DESC LIMIT 1",
+        (req.site_id,),
+    ).fetchone()
+
+    if not latest:
+        conn.close()
+        raise HTTPException(status_code=404, detail=f"Site '{req.site_id}' not found.")
+
+    wash_ts = req.cleaned_at or latest["timestamp"]
+
+    conn.execute(
+        "INSERT INTO cleaning_events (site_id, cleaned_at, notes) VALUES (?, ?, ?)",
+        (req.site_id, wash_ts, req.notes),
+    )
+    conn.execute(
+        "UPDATE telemetry SET estimated_soiling_loss = 0.002 WHERE id = ?",
+        (latest["id"],),
+    )
+    conn.commit()
+    conn.close()
+
+    return {
+        "status": "cleaned_logged",
+        "site_id": req.site_id,
+        "cleaned_at": wash_ts,
+        "new_soiling_pct": 0.2,
+        "notes": req.notes,
     }

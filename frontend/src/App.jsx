@@ -403,7 +403,7 @@ function EnergyFlow({ status, profile, scale, site, modelSource, tone, index }) 
   );
 }
 
-function Spotlight({ rec, rows, onSend, sending, index }) {
+function Spotlight({ rec, rows, onSend, sending, onMarkWashed, loggingWash, index }) {
   const hasDate = Boolean(rec.recommended_date);
   const dt = hasDate ? parseDay(rec.recommended_date) : null;
   const maxSoil = Math.max(...rows.map((r) => Number(r.predicted_soiling_pct) || 0), 1);
@@ -493,6 +493,29 @@ function Spotlight({ rec, rows, onSend, sending, index }) {
             <Send size={15} />
             {sending ? "Dispatching..." : "Send WhatsApp alert"}
           </button>
+          <button
+  onClick={onMarkWashed}
+  disabled={loggingWash}
+  style={{
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "8px",
+    padding: "10px 16px",
+    borderRadius: "10px",
+    border: "1px solid rgba(56, 189, 248, 0.4)",
+    background: "rgba(14, 165, 233, 0.15)",
+    color: "#38bdf8",
+    fontWeight: 700,
+    fontSize: "0.85rem",
+    cursor: "pointer",
+    marginTop: "8px",
+    width: "100%",
+  }}
+>
+  <CheckCircle2 size={16} />
+  {loggingWash ? "Resetting..." : "Mark Array Washed"}
+</button>
         </div>
       </div>
     </Card>
@@ -580,6 +603,7 @@ export default function App() {
   const [error, setError] = useState("");
 
   const [sendingAlert, setSendingAlert] = useState(false);
+  const [loggingWash, setLoggingWash] = useState(false);
   const [alertResult, setAlertResult] = useState(null);
   const [alertAt, setAlertAt] = useState(null);
   const [copied, setCopied] = useState(false);
@@ -673,6 +697,31 @@ export default function App() {
       setSendingAlert(false);
     }
   };
+  const handleMarkWashed = async () => {
+  setLoggingWash(true);
+  try {
+    const res = await fetch(`${API_BASE}/events/cleaned`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        site_id: selectedSite,
+        notes: "Marked washed via SolarClean AI Dashboard",
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Failed to log wash event");
+
+    await loadFleetAndSite(selectedSite);
+    setAlertResult({
+      status: "sent",
+      note: `Wash logged for ${selectedSite.toUpperCase()} (${data.cleaned_at}). Soiling reset to 0.2%.`,
+    });
+  } catch (err) {
+    setAlertResult({ status: "error", note: err.message });
+  } finally {
+    setLoggingWash(false);
+  }
+};
 
   const handleCopy = async () => {
     const text = alertResult && alertResult.message_preview ? alertResult.message_preview : "";
@@ -803,7 +852,7 @@ export default function App() {
               index={0}
             />
 
-            <Spotlight rec={recData} rows={rows} onSend={handleSendAlert} sending={sendingAlert} index={1} />
+            <Spotlight rec={recData} rows={rows} onSend={handleSendAlert} sending={sendingAlert} onMarkWashed={handleMarkWashed} loggingWash={loggingWash} index={1} />
 
             <Card tone={statusTone} index={2} className="c-gauge">
               <div className="card-head">
