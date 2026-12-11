@@ -3,7 +3,7 @@ import sqlite3
 import requests
 import numpy as np
 import pandas as pd
-from datetime import datetime
+from datetime import datetime, timedelta
 from contextlib import asynccontextmanager
 from typing import Optional
 from fastapi import FastAPI, HTTPException, Query
@@ -658,6 +658,145 @@ def send_maintenance_alert(req: AlertRequest):
         "note": "Set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, and TWILIO_WHATSAPP_TO env vars for live WhatsApp delivery.",
         "message_preview": message_text,
     }
+
+@app.get("/history")
+def get_site_history(
+    site_id: str = Query(...),
+    days: int = Query(14, ge=1, le=90),
+    system_scale: float = Query(1.0, gt=0),
+):
+    """
+    Returns trailing 24h hourly digital-twin vs actual inverter telemetry,
+    trailing N-day aggregated soiling/dust history, and the 15 most recent
+    O&M cleaning audit log events relative to the site's latest timestamp.
+    """
+    conn = get_db_conn()
+    latest_row = conn.execute(
+        "SELECT timestamp FROM telemetry WHERE site_id = ? ORDER BY timestamp DESC LIMIT 1",
+        (site_id,),
+    ).fetchone()
+
+    if not latest_row:
+        conn.close()
+        raise HTTPException(status_code=404, detail=f"No telemetry found for site_id='{site_id}'.")
+
+    latest_ts = datetime.fromisoformat(latest_row["timestamp"])
+    cutoff_24h = latest_ts - timedelta(hours=24)
+    start_date = (latest_ts - timedelta(days=days - 1)).date()
+    query_since = min(start_date, cutoff_24h.date()).isoformat()
+
+    rows = conn.execute(
+        """
+        SELECT timestamp, measured_power_kw, expected_clean_kw, measured_ghi,
+               precipitation_mm, pm10_ugm3, estimated_soiling_loss
+        FROM telemetry
+        WHERE site_id = ? AND timestamp >= ?
+        ORDER BY timestamp ASC
+        """,
+        (site_id, query_since),
+    ).fetchall()
+
+    clean_rows = conn.execute(
+        """
+        SELECT id, cleaned_at, notes
+        FROM cleaning_events
+        WHERE site_id = ?
+        ORDER BY cleaned_at DESC, id DESC
+        LIMIT 15
+        """,
+        (site_id,),
+    ).fetchall()
+
+    wash_date_rows = conn.execute(
+        "SELECT cleaned_at FROM cleaning_events WHERE site_id = ?",
+        (site_id,),
+    ).fetchall()
+    conn.close()
+
+    wash_dates = set()
+    for r in wash_date_rows:
+        try:
+            wash_dates.add(datetime.fromisoformat(r["cleaned_at"]).strftime("%Y-%m-%d"))
+        except ValueError:
+            wash_dates.add(str(r["cleaned_at"])[:10])
+
+    hourly_buckets = {}
+    daily_buckets = {}
+
+    for r in rows:
+        dt = datetime.fromisoformat(r["timestamp"])
+        if dt > latest_ts:
+            continue
+
+        if dt > cutoff_24h:
+            hour_dt = dt.replace(minute=0, second=0, microsecond=0)
+            b = hourly_buckets.setdefault(
+                hour_dt, {"clean_sum": 0.0, "actual_sum": 0.0, "ghi_sum": 0.0, "count": 0}
+            )
+            b["clean_sum"] += float(r["expected_clean_kw"])
+            b["actual_sum"] += float(r["measured_power_kw"])
+            b["ghi_sum"] += float(r["measured_ghi"])
+            b["count"] += 1
+
+        day_date = dt.date()
+        if day_date >= start_date:
+            d = daily_buckets.setdefault(
+                day_date, {"pm10_sum": 0.0, "rain_sum": 0.0, "count": 0, "last_loss": 0.0}
+            )
+            d["pm10_sum"] += float(r["pm10_ugm3"])
+            d["rain_sum"] += float(r["precipitation_mm"])
+            d["count"] += 1
+            d["last_loss"] = float(r["estimated_soiling_loss"])
+
+    intraday = []
+    for hour_dt, agg in hourly_buckets.items():
+        cnt = agg["count"]
+        clean_kw = round((agg["clean_sum"] / cnt) * system_scale, 2)
+        actual_kw = round((agg["actual_sum"] / cnt) * system_scale, 2)
+        lost_kw = round(max(0.0, clean_kw - actual_kw), 2)
+        intraday.append(
+            {
+                "time": hour_dt.strftime("%H:%M"),
+                "clean_kw": clean_kw,
+                "actual_kw": actual_kw,
+                "lost_kw": lost_kw,
+                "ghi": round(agg["ghi_sum"] / cnt, 1),
+            }
+        )
+
+    daily = []
+    for day_date, agg in daily_buckets.items():
+        date_str = day_date.strftime("%Y-%m-%d")
+        daily.append(
+            {
+                "date": date_str,
+                "label": day_date.strftime("%d %b"),
+                "soiling_pct": round(agg["last_loss"] * 100, 2),
+                "avg_pm10": round(agg["pm10_sum"] / agg["count"], 1),
+                "rain_mm": round(agg["rain_sum"], 1),
+                "was_washed": date_str in wash_dates,
+            }
+        )
+
+    cleaning_events = [
+        {
+            "id": r["id"],
+            "cleaned_at": r["cleaned_at"],
+            "notes": r["notes"],
+        }
+        for r in clean_rows
+    ]
+
+    return {
+        "site_id": site_id,
+        "days": days,
+        "system_scale": system_scale,
+        "latest_timestamp": latest_row["timestamp"],
+        "intraday": intraday,
+        "daily": daily,
+        "cleaning_events": cleaning_events,
+    }
+
 
 class CleanEventRequest(BaseModel):
     site_id: str = Field(..., example="utility_3mw_plant_01")

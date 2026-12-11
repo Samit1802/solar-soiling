@@ -3,6 +3,7 @@ import {
   ResponsiveContainer,
   ComposedChart,
   Bar,
+  Line,
   AreaChart,
   Area,
   XAxis,
@@ -31,6 +32,8 @@ import {
   X,
   MessageCircle,
   Cpu,
+  History,
+  Droplets,
 } from "lucide-react";
 
 const API_BASE = "http://127.0.0.1:8000";
@@ -577,6 +580,297 @@ function renderWhatsApp(text) {
   );
 }
 
+function IntradayTip({ active, payload, capacity }) {
+  if (!active || !payload || !payload.length) return null;
+  const row = payload[0].payload;
+  return (
+    <div className="chart-tip">
+      <div className="chart-tip-date">
+        <span>{row.time}</span>
+        <span className="small muted">{capacity}</span>
+      </div>
+      <div className="chart-tip-row">
+        <span className="dot" style={{ background: "#34e2a0" }} />
+        <span>Digital twin</span>
+        <strong>{fmt(row.clean_kw, 2)} kW</strong>
+      </div>
+      <div className="chart-tip-row">
+        <span className="dot" style={{ background: "#ffb224" }} />
+        <span>Actual inverter</span>
+        <strong>{fmt(row.actual_kw, 2)} kW</strong>
+      </div>
+      <div className="chart-tip-row">
+        <span className="dot" style={{ background: "#ff5a6e" }} />
+        <span>Power lost</span>
+        <strong>{fmt(row.lost_kw, 2)} kW</strong>
+      </div>
+      <div className="chart-tip-row">
+        <span className="dot" style={{ background: "#5cc8ff" }} />
+        <span>GHI</span>
+        <strong>{fmt(row.ghi, 0)} W/m²</strong>
+      </div>
+    </div>
+  );
+}
+
+function DailyHistoryTip({ active, payload }) {
+  if (!active || !payload || !payload.length) return null;
+  const row = payload[0].payload;
+  return (
+    <div className="chart-tip">
+      <div className="chart-tip-date">
+        <span>{fmtDay(row.date)}</span>
+        {row.was_washed && <span className="tip-flag">Washed</span>}
+      </div>
+      <div className="chart-tip-row">
+        <span className="dot" style={{ background: "#ffb224" }} />
+        <span>Soiling loss</span>
+        <strong>{Number(row.soiling_pct).toFixed(2)}%</strong>
+      </div>
+      <div className="chart-tip-row">
+        <span className="dot" style={{ background: "#5cc8ff" }} />
+        <span>Avg PM10</span>
+        <strong>{Number(row.avg_pm10).toFixed(1)} µg/m³</strong>
+      </div>
+      <div className="chart-tip-row">
+        <span className="dot" style={{ background: "#34e2a0" }} />
+        <span>Rainfall</span>
+        <strong>{Number(row.rain_mm).toFixed(1)} mm</strong>
+      </div>
+    </div>
+  );
+}
+
+function DeepTelemetrySection({ history, site, profile }) {
+  if (!history) return null;
+  const intraday = Array.isArray(history.intraday) ? history.intraday : [];
+  const daily = Array.isArray(history.daily) ? history.daily : [];
+  const events = Array.isArray(history.cleaning_events) ? history.cleaning_events : [];
+
+  const axisTick = { fill: "#8c98aa", fontSize: 11 };
+  const peakClean = intraday.reduce((m, r) => Math.max(m, Number(r.clean_kw) || 0), 0);
+  const peakActual = intraday.reduce((m, r) => Math.max(m, Number(r.actual_kw) || 0), 0);
+  const maxSoil = daily.reduce((m, r) => Math.max(m, Number(r.soiling_pct) || 0), 0);
+  const avgPm10 =
+    daily.length > 0 ? daily.reduce((s, r) => s + (Number(r.avg_pm10) || 0), 0) / daily.length : 0;
+
+  const fmtKwTick = (v) => {
+    const n = Number(v) || 0;
+    if (n >= 1000) return `${(n / 1000).toFixed(1)}k`;
+    return `${Math.round(n)}`;
+  };
+
+  return (
+    <div className="deep-row" aria-label="Deep telemetry and maintenance audit">
+      <Card index={8} className="c-deep">
+        <div className="chart-top">
+          <div>
+            <h3>24h Digital Twin vs. Actual Inverter (kW)</h3>
+            <p>Trailing 24h clean-sky model vs. measured output at {profile.capacity}.</p>
+          </div>
+          <div className="chips">
+            <span className="chip">
+              <i style={{ "--sw": "#34e2a0" }} />
+              Twin <strong>{fmt(peakClean, peakClean < 20 ? 1 : 0)} kW</strong>
+            </span>
+            <span className="chip">
+              <i style={{ "--sw": "#ffb224" }} />
+              Actual <strong>{fmt(peakActual, peakActual < 20 ? 1 : 0)} kW</strong>
+            </span>
+          </div>
+        </div>
+        {intraday.length > 0 ? (
+          <div className="chart-box deep-chart-box">
+            <ResponsiveContainer>
+              <AreaChart data={intraday} margin={{ top: 18, right: 14, left: 0, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="twinFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#34e2a0" stopOpacity={0.28} />
+                    <stop offset="100%" stopColor="#34e2a0" stopOpacity={0.02} />
+                  </linearGradient>
+                  <linearGradient id="actualFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#ffb224" stopOpacity={0.42} />
+                    <stop offset="100%" stopColor="#ffb224" stopOpacity={0.03} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid vertical={false} stroke="rgba(140,152,170,0.14)" strokeDasharray="2 6" />
+                <XAxis dataKey="time" tick={axisTick} axisLine={false} tickLine={false} minTickGap={16} />
+                <YAxis tick={axisTick} tickFormatter={fmtKwTick} axisLine={false} tickLine={false} width={44} />
+                <Tooltip content={<IntradayTip capacity={profile.capacity} />} cursor={{ stroke: "rgba(255,255,255,0.22)", strokeDasharray: "3 4" }} />
+                <Area
+                  type="monotone"
+                  dataKey="clean_kw"
+                  stroke="#34e2a0"
+                  strokeWidth={2.2}
+                  strokeDasharray="5 4"
+                  fill="url(#twinFill)"
+                  dot={intraday.length <= 3 ? { r: 4, fill: "#34e2a0", stroke: "#06080c", strokeWidth: 2 } : false}
+                  activeDot={(p) => <PulseDot cx={p.cx} cy={p.cy} color="#34e2a0" />}
+                  animationDuration={900}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="actual_kw"
+                  stroke="#ffb224"
+                  strokeWidth={2.5}
+                  fill="url(#actualFill)"
+                  dot={intraday.length <= 3 ? { r: 4, fill: "#ffb224", stroke: "#06080c", strokeWidth: 2 } : false}
+                  activeDot={(p) => <PulseDot cx={p.cx} cy={p.cy} color="#ffb224" />}
+                  animationDuration={1000}
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        ) : (
+          <div className="deep-empty">No intraday readings available in the trailing 24 hours.</div>
+        )}
+      </Card>
+
+      <Card index={9} className="c-deep">
+        <div className="chart-top">
+          <div>
+            <h3>Historical Soiling &amp; Dust Accumulation</h3>
+            <p>Trailing 14-day daily mean PM10 (µg/m³) against end-of-day soiling loss (%).</p>
+          </div>
+          <div className="chips">
+            <span className="chip">
+              <i style={{ "--sw": "#5cc8ff" }} />
+              Avg PM10 <strong>{avgPm10.toFixed(0)}</strong>
+            </span>
+            <span className="chip">
+              <i style={{ "--sw": "#ffb224" }} />
+              Peak <strong>{maxSoil.toFixed(1)}%</strong>
+            </span>
+          </div>
+        </div>
+        {daily.length > 0 ? (
+          <div className="chart-box deep-chart-box">
+            <ResponsiveContainer>
+              <ComposedChart data={daily} margin={{ top: 18, right: 8, left: 0, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="pm10Fill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#5cc8ff" stopOpacity={0.78} />
+                    <stop offset="100%" stopColor="#5cc8ff" stopOpacity={0.14} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid vertical={false} stroke="rgba(140,152,170,0.14)" strokeDasharray="2 6" />
+                <XAxis dataKey="label" tick={axisTick} axisLine={false} tickLine={false} minTickGap={14} />
+                <YAxis
+                  yAxisId="left"
+                  tick={{ fill: "#ffc247", fontSize: 11 }}
+                  tickFormatter={(v) => `${v}%`}
+                  axisLine={false}
+                  tickLine={false}
+                  width={42}
+                />
+                <YAxis
+                  yAxisId="right"
+                  orientation="right"
+                  tick={{ fill: "#5cc8ff", fontSize: 11 }}
+                  axisLine={false}
+                  tickLine={false}
+                  width={38}
+                />
+                <Tooltip content={<DailyHistoryTip />} cursor={{ stroke: "rgba(255,255,255,0.22)", strokeDasharray: "3 4" }} />
+                <Bar
+                  yAxisId="right"
+                  dataKey="avg_pm10"
+                  fill="url(#pm10Fill)"
+                  radius={[4, 4, 0, 0]}
+                  barSize={12}
+                  animationDuration={850}
+                />
+                <Line
+                  yAxisId="left"
+                  type="monotone"
+                  dataKey="soiling_pct"
+                  stroke="#ffb224"
+                  strokeWidth={2.8}
+                  dot={(props) => {
+                    const { cx, cy, payload, index: dotIdx } = props;
+                    if (cx == null || cy == null) return null;
+                    if (payload && payload.was_washed) {
+                      return (
+                        <circle
+                          key={`wash-${dotIdx}`}
+                          cx={cx}
+                          cy={cy}
+                          r={4.5}
+                          fill="#34e2a0"
+                          stroke="#06080c"
+                          strokeWidth={2}
+                        />
+                      );
+                    }
+                    return (
+                      <circle
+                        key={`pt-${dotIdx}`}
+                        cx={cx}
+                        cy={cy}
+                        r={2.5}
+                        fill="#ffb224"
+                        stroke="#06080c"
+                        strokeWidth={1.5}
+                      />
+                    );
+                  }}
+                  activeDot={(p) => <PulseDot cx={p.cx} cy={p.cy} color="#ffb224" />}
+                  animationDuration={1050}
+                />
+              </ComposedChart>
+            </ResponsiveContainer>
+          </div>
+        ) : (
+          <div className="deep-empty">No daily history aggregated yet.</div>
+        )}
+      </Card>
+
+      <Card index={10} className="c-deep">
+        <div className="chart-top">
+          <div>
+            <h3>O&amp;M Maintenance &amp; Wash Audit Log</h3>
+            <p>Latest cleaning interventions and soiling resets recorded for {site}.</p>
+          </div>
+          <div className="ic" title="O&M Wash Log">
+            <Droplets size={16} />
+          </div>
+        </div>
+        {events.length > 0 ? (
+          <div className="audit-wrap">
+            <table className="audit-table">
+              <thead>
+                <tr>
+                  <th>Timestamp</th>
+                  <th>Effect</th>
+                  <th>Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                {events.map((ev) => (
+                  <tr key={ev.id}>
+                    <td className="mono audit-ts">{String(ev.cleaned_at || "").replace("T", " ").slice(0, 16)}</td>
+                    <td>
+                      <span className="badge reset-badge" data-tone="ok">
+                        → 0.2% reset
+                      </span>
+                    </td>
+                    <td className="audit-notes">{ev.notes || "Manual O&M wash completed"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="deep-empty">
+            <History size={22} style={{ opacity: 0.65 }} />
+            <span>No wash events logged for this site yet. Use Mark Array Washed above to record a cleaning.</span>
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}
+
 function Skeletons() {
   return (
     <>
@@ -599,6 +893,7 @@ export default function App() {
   const [statusData, setStatusData] = useState(null);
   const [forecastData, setForecastData] = useState(null);
   const [recData, setRecData] = useState(null);
+  const [historyData, setHistoryData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -632,25 +927,28 @@ export default function App() {
         }
       }
 
-      const [statusRes, forecastRes, recRes] = await Promise.all([
+      const [statusRes, forecastRes, recRes, historyRes] = await Promise.all([
         fetch(`${API_BASE}/status?site_id=${activeSite}&tariff_inr_per_kwh=${tariff}`),
         fetch(`${API_BASE}/forecast?site_id=${activeSite}&days=14&system_scale=${scale}`),
         fetch(
           `${API_BASE}/recommendation?site_id=${activeSite}&cleaning_cost_inr=${cleaningCost}&tariff_inr_per_kwh=${tariff}&system_scale=${scale}`
         ),
+        fetch(`${API_BASE}/history?site_id=${activeSite}&days=14&system_scale=${scale}`),
       ]);
 
       if (!statusRes.ok) throw new Error(`Site '${activeSite}' has no telemetry yet.`);
 
-      const [statusJson, forecastJson, recJson] = await Promise.all([
+      const [statusJson, forecastJson, recJson, historyJson] = await Promise.all([
         statusRes.json(),
         forecastRes.json(),
         recRes.json(),
+        historyRes.ok ? historyRes.json() : Promise.resolve(null),
       ]);
 
       setStatusData(statusJson);
       setForecastData(forecastJson);
       setRecData(recJson);
+      setHistoryData(historyJson);
     } catch (err) {
       setError(err.message || "Failed to connect to FastAPI backend.");
     } finally {
@@ -1159,6 +1457,10 @@ export default function App() {
               </table>
             </div>
           </Card>
+        )}
+
+        {!loading && historyData && (
+          <DeepTelemetrySection history={historyData} site={selectedSite} profile={profile} />
         )}
       </main>
 

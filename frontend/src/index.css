@@ -1083,6 +1083,97 @@ body::before {
   box-shadow: 0 0 10px rgba(var(--tone-rgb), 0.7);
 }
 
+/* ---------- Deep telemetry & O&M audit row ---------- */
+
+.deep-row {
+  grid-column: span 12;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.c-deep {
+  display: flex;
+  flex-direction: column;
+}
+
+.deep-chart-box {
+  height: 260px;
+}
+
+.deep-empty {
+  flex: 1;
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px;
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--muted);
+  border-radius: 12px;
+  border: 1px dashed var(--line);
+  background: rgba(255, 255, 255, 0.015);
+}
+
+.audit-wrap {
+  flex: 1;
+  max-height: 260px;
+  overflow-y: auto;
+  margin: 4px -6px 0;
+  padding: 0 6px;
+}
+
+.audit-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.audit-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 8px 10px;
+  font-size: 0.73rem;
+  font-weight: 550;
+  color: var(--dim);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.audit-table td {
+  padding: 10px;
+  font-size: 0.8rem;
+  border-bottom: 1px solid rgba(27, 36, 49, 0.7);
+  vertical-align: middle;
+}
+
+.audit-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.audit-ts {
+  font-size: 0.75rem;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.reset-badge {
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  padding: 2px 8px;
+}
+
+.audit-notes {
+  color: var(--muted);
+  line-height: 1.35;
+}
+
 /* ---------- Notices, empty state, skeleton ---------- */
 
 .notice {
@@ -1413,9 +1504,14 @@ body::before {
   .c-chart-a,
   .c-chart-b,
   .c-fleet,
+  .deep-row,
   .empty {
     grid-column: span 6;
     grid-row: auto;
+  }
+
+  .deep-row {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .c-gauge,
