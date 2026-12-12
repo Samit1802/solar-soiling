@@ -36,6 +36,26 @@ CITY_TILTS = {
     "hamirpur": 27.0,
 }
 
+# Site-specific hardware & digital-twin calibration profiles
+SITE_CALIBRATIONS = {
+    "utility_3mw_plant_01": {
+        "site_name": "Mehriya Green Energy Pvt Ltd (3 MW Jodhpur)",
+        "city": "jodhpur",
+        "lat": 26.2389,
+        "lon": 73.0243,
+        "altitude": 231.0,
+        "tilt_deg": 25.0,
+        "ac_capacity_kw": 3000.0,
+        "base_unit_kw": 5.0,
+        "system_scale": 600.0,
+        "winter_clean_peak_kw": 2120.0,
+        "winter_clean_base_kw": round(2120.0 / 600.0, 4),  # 3.5333 kW on 5 kW base unit
+        "winter_ghi_ref_wm2": 680.0,
+        "initial_wash_at": "2026-10-25T18:00:00",
+        "initial_wash_notes": "Field array wash — Mehriya Green Energy Pvt Ltd (3 MW Jodhpur)",
+    }
+}
+
 
 def get_db_conn():
     os.makedirs("data", exist_ok=True)
@@ -79,6 +99,19 @@ def init_db():
         """
     )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_clean_site_ts ON cleaning_events(site_id, cleaned_at)")
+
+    for sid, cfg in SITE_CALIBRATIONS.items():
+        if cfg.get("initial_wash_at"):
+            existing_wash = conn.execute(
+                "SELECT 1 FROM cleaning_events WHERE site_id = ? LIMIT 1",
+                (sid,),
+            ).fetchone()
+            if not existing_wash:
+                conn.execute(
+                    "INSERT INTO cleaning_events (site_id, cleaned_at, notes) VALUES (?, ?, ?)",
+                    (sid, cfg["initial_wash_at"], cfg["initial_wash_notes"]),
+                )
+
     conn.commit()
     conn.close()
 
@@ -167,16 +200,38 @@ class AlertRequest(BaseModel):
 # 5. CORE HELPERS (ESTIMATOR, FORECASTER, OPTIMIZER)
 # ==========================================
 def estimate_current_soiling(conn, site_id: str, packet: TelemetryPacket) -> float:
-    rows = conn.execute(
+    last_wash = conn.execute(
         """
-        SELECT measured_power_kw, expected_clean_kw, precipitation_mm
-        FROM telemetry
-        WHERE site_id = ?
-        ORDER BY timestamp DESC
-        LIMIT 72
+        SELECT cleaned_at FROM cleaning_events
+        WHERE site_id = ? AND cleaned_at <= ?
+        ORDER BY cleaned_at DESC
+        LIMIT 1
         """,
-        (site_id,),
-    ).fetchall()
+        (site_id, packet.timestamp),
+    ).fetchone()
+
+    if last_wash:
+        rows = conn.execute(
+            """
+            SELECT measured_power_kw, expected_clean_kw, precipitation_mm
+            FROM telemetry
+            WHERE site_id = ? AND timestamp > ? AND timestamp <= ?
+            ORDER BY timestamp DESC
+            LIMIT 72
+            """,
+            (site_id, last_wash["cleaned_at"], packet.timestamp),
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            """
+            SELECT measured_power_kw, expected_clean_kw, precipitation_mm
+            FROM telemetry
+            WHERE site_id = ? AND timestamp <= ?
+            ORDER BY timestamp DESC
+            LIMIT 72
+            """,
+            (site_id, packet.timestamp),
+        ).fetchall()
 
     recent_rain = sum(r["precipitation_mm"] for r in rows[:24]) + packet.precipitation_mm
     if recent_rain >= 5.0 and packet.precipitation_mm > 0.2:
@@ -186,20 +241,35 @@ def estimate_current_soiling(conn, site_id: str, packet: TelemetryPacket) -> flo
     if packet.expected_clean_kw >= 1.5 and packet.measured_ghi >= 350.0:
         valid_ratios.append(packet.measured_power_kw / packet.expected_clean_kw)
 
+    sample_target = 5 if site_id in SITE_CALIBRATIONS else 12
     for r in rows:
         if r["expected_clean_kw"] >= 1.5:
             valid_ratios.append(r["measured_power_kw"] / r["expected_clean_kw"])
-        if len(valid_ratios) >= 12:
+        if len(valid_ratios) >= sample_target:
             break
 
     if valid_ratios:
         median_sr = float(np.clip(np.median(valid_ratios), 0.65, 1.0))
         return round(1.0 - median_sr, 4)
 
-    prev = conn.execute(
-        "SELECT estimated_soiling_loss FROM telemetry WHERE site_id = ? ORDER BY timestamp DESC LIMIT 1",
-        (site_id,),
-    ).fetchone()
+    if last_wash:
+        prev = conn.execute(
+            """
+            SELECT estimated_soiling_loss FROM telemetry
+            WHERE site_id = ? AND timestamp > ? AND timestamp <= ?
+            ORDER BY timestamp DESC LIMIT 1
+            """,
+            (site_id, last_wash["cleaned_at"], packet.timestamp),
+        ).fetchone()
+    else:
+        prev = conn.execute(
+            """
+            SELECT estimated_soiling_loss FROM telemetry
+            WHERE site_id = ? AND timestamp <= ?
+            ORDER BY timestamp DESC LIMIT 1
+            """,
+            (site_id, packet.timestamp),
+        ).fetchone()
     return float(prev["estimated_soiling_loss"]) if prev else 0.002
 
 
@@ -265,9 +335,37 @@ CITY_COORDS = {
 }
 
 
-def _fetch_live_14d_weather(city: str, horizon_days: int = 14) -> pd.DataFrame:
+def _build_winter_fallback_weather(start_ts: pd.Timestamp, horizon_days: int = 14) -> pd.DataFrame:
+    """Climatology fallback for Jodhpur winter clear-sky forecast if Open-Meteo is offline."""
+    start_hour = start_ts.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+    times = pd.date_range(start=start_hour, periods=horizon_days * 24, freq="1h")
+    hrs = times.hour.to_numpy(dtype=float)
+    solar_arc = np.maximum(0.0, np.sin(np.pi * (hrs - 6.75) / 10.75))
+    ghi = np.where((hrs >= 7) & (hrs <= 17), 680.0 * (solar_arc ** 1.25), 0.0)
+    rh = 52.0 + 26.0 * np.cos(2.0 * np.pi * (hrs - 6.0) / 24.0)
+    pm10 = 92.0 + 38.0 * np.sin(2.0 * np.pi * (hrs - 8.0) / 24.0)
+    dust = pm10 * 0.48
+    return pd.DataFrame(
+        {
+            "shortwave_radiation": ghi,
+            "precipitation": np.zeros_like(ghi),
+            "relative_humidity_2m": np.clip(rh, 25.0, 88.0),
+            "pm10": np.clip(pm10, 45.0, 155.0),
+            "dust": np.clip(dust, 18.0, 80.0),
+        },
+        index=times,
+    )
+
+
+def _fetch_live_14d_weather(
+    city: str,
+    horizon_days: int = 14,
+    site_id: Optional[str] = None,
+    fallback_start: Optional[pd.Timestamp] = None,
+) -> pd.DataFrame:
     """Fetches real 14-day weather + 5-day air quality forecast from Open-Meteo for live plant sites."""
-    lat, lon = CITY_COORDS.get(city, (26.2389, 73.0243))
+    site_cfg = SITE_CALIBRATIONS.get(site_id) if site_id else None
+    lat, lon = (site_cfg["lat"], site_cfg["lon"]) if site_cfg else CITY_COORDS.get(city, (26.2389, 73.0243))
     w_url = (
         f"https://api.open-meteo.com/v1/forecast"
         f"?latitude={lat}&longitude={lon}&forecast_days={horizon_days}"
@@ -278,22 +376,36 @@ def _fetch_live_14d_weather(city: str, horizon_days: int = 14) -> pd.DataFrame:
         f"?latitude={lat}&longitude={lon}&forecast_days=5"
         f"&hourly=pm10,dust&timezone=auto"
     )
-    w_data = requests.get(w_url, timeout=10).json()["hourly"]
-    aq_data = requests.get(aq_url, timeout=10).json()["hourly"]
+    try:
+        w_data = requests.get(w_url, timeout=10).json()["hourly"]
+        aq_data = requests.get(aq_url, timeout=10).json()["hourly"]
 
-    df_w = pd.DataFrame(w_data)
-    df_w["time"] = pd.to_datetime(df_w["time"])
-    df_w = df_w.set_index("time")
+        df_w = pd.DataFrame(w_data)
+        df_w["time"] = pd.to_datetime(df_w["time"])
+        df_w = df_w.set_index("time")
 
-    df_aq = pd.DataFrame(aq_data)
-    df_aq["time"] = pd.to_datetime(df_aq["time"])
-    df_aq = df_aq.set_index("time")
+        df_aq = pd.DataFrame(aq_data)
+        df_aq["time"] = pd.to_datetime(df_aq["time"])
+        df_aq = df_aq.set_index("time")
 
-    merged = df_w.join(df_aq, how="left")
-    merged["pm10"] = merged["pm10"].ffill().fillna(55.0)
-    merged["dust"] = merged["dust"].ffill().fillna(25.0)
-    # Estimate clean kW on 5 kW base unit from GHI (~0.82 performance ratio)
-    merged["clean_power_kw"] = (merged["shortwave_radiation"] / 1000.0) * 5.0 * 0.82
+        merged = df_w.join(df_aq, how="left")
+        merged["pm10"] = merged["pm10"].ffill().fillna(55.0)
+        merged["dust"] = merged["dust"].ffill().fillna(25.0)
+    except Exception:
+        merged = _build_winter_fallback_weather(fallback_start or pd.Timestamp.now(), horizon_days=horizon_days)
+
+    if site_cfg:
+        # Calibrate 25-deg tilted Jodhpur winter clear-sky peak to ~2,120 kW (3.5333 kW on 5 kW base unit)
+        ghi_ref = site_cfg["winter_ghi_ref_wm2"]
+        base_peak = site_cfg["winter_clean_base_kw"]
+        merged["clean_power_kw"] = np.clip(
+            (merged["shortwave_radiation"] / ghi_ref) * base_peak,
+            0.0,
+            site_cfg["base_unit_kw"],
+        )
+    else:
+        # Estimate clean kW on 5 kW base unit from GHI (~0.82 performance ratio)
+        merged["clean_power_kw"] = (merged["shortwave_radiation"] / 1000.0) * 5.0 * 0.82
     return merged
 
 
@@ -308,10 +420,11 @@ def _generate_14d_projection(site_id: str, horizon_days: int = 14, system_scale:
     if not latest:
         raise HTTPException(status_code=404, detail=f"Site '{site_id}' not found.")
 
+    site_cfg = SITE_CALIBRATIONS.get(site_id)
     city = latest["city"]
     current_ts = pd.to_datetime(latest["timestamp"])
     current_loss = float(latest["estimated_soiling_loss"])
-    tilt = CITY_TILTS.get(city, 23.0)
+    tilt = site_cfg["tilt_deg"] if site_cfg else CITY_TILTS.get(city, 23.0)
     tilt_factor = np.cos(np.deg2rad(tilt))
 
     future_slice = pd.DataFrame()
@@ -321,8 +434,24 @@ def _generate_14d_projection(site_id: str, horizon_days: int = 14, system_scale:
 
     # Automatically switch to live Open-Meteo 14-day forecast if site timestamp is live/current
     if future_slice.empty:
-        live_df = _fetch_live_14d_weather(city=city, horizon_days=horizon_days)
+        live_df = _fetch_live_14d_weather(
+            city=city,
+            horizon_days=horizon_days,
+            site_id=site_id,
+            fallback_start=current_ts,
+        )
         future_slice = live_df[live_df.index > current_ts].iloc[: horizon_days * 24].copy()
+        if future_slice.empty:
+            future_slice = _build_winter_fallback_weather(current_ts, horizon_days=horizon_days)
+            if site_cfg:
+                future_slice["clean_power_kw"] = np.clip(
+                    (future_slice["shortwave_radiation"] / site_cfg["winter_ghi_ref_wm2"])
+                    * site_cfg["winter_clean_base_kw"],
+                    0.0,
+                    site_cfg["base_unit_kw"],
+                )
+            else:
+                future_slice["clean_power_kw"] = (future_slice["shortwave_radiation"] / 1000.0) * 5.0 * 0.82
 
     if future_slice.empty:
         raise HTTPException(status_code=400, detail="Unable to load future weather horizon.")
@@ -451,6 +580,17 @@ def health_check():
 
 @app.post("/ingest")
 def ingest_telemetry(packet: TelemetryPacket):
+    site_cfg = SITE_CALIBRATIONS.get(packet.site_id)
+    if site_cfg and max(packet.expected_clean_kw, packet.measured_power_kw) > 25.0:
+        # Normalize raw 3 MW plant kW payloads to 5 kW base unit so frontend system_scale=600 stays consistent
+        norm_factor = site_cfg["base_unit_kw"] / site_cfg["ac_capacity_kw"]
+        packet = packet.model_copy(
+            update={
+                "measured_power_kw": round(packet.measured_power_kw * norm_factor, 4),
+                "expected_clean_kw": round(packet.expected_clean_kw * norm_factor, 4),
+            }
+        )
+
     conn = get_db_conn()
     est_loss = estimate_current_soiling(conn, packet.site_id, packet)
 
