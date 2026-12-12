@@ -57,6 +57,8 @@ SITE_CALIBRATIONS = {
         "mppt_window_ist": ("06:45", "17:45"),
         "base_unit_kw": 5.0,
         "system_scale": 600.0,  # Matches frontend 3 MW Utility profile scale (600x 5 kW base)
+        "wash_cost_per_unit_inr": 25.0,  # ₹25 per 5 kW unit -> 600 x ₹25 = ₹15,000 total
+        "wash_cost_inr": 15000.0,
         "winter_clean_peak_kw": 2120.0,
         "winter_clean_base_kw": round(2120.0 / 600.0, 4),  # 3.5333 kW on 5 kW base unit
         "winter_ghi_ref_wm2": 680.0,
@@ -93,12 +95,17 @@ def init_db():
             dust_ugm3 REAL NOT NULL,
             estimated_soiling_loss REAL NOT NULL,
             quality_flag TEXT NOT NULL DEFAULT 'VALID',
+            wash_cost_inr REAL NOT NULL DEFAULT 500.0,
             UNIQUE(site_id, timestamp)
         )
         """
     )
     try:
         conn.execute("ALTER TABLE telemetry ADD COLUMN quality_flag TEXT NOT NULL DEFAULT 'VALID'")
+    except sqlite3.OperationalError:
+        pass  # Column already exists in upgraded local DB
+    try:
+        conn.execute("ALTER TABLE telemetry ADD COLUMN wash_cost_inr REAL NOT NULL DEFAULT 500.0")
     except sqlite3.OperationalError:
         pass  # Column already exists in upgraded local DB
     conn.execute("CREATE INDEX IF NOT EXISTS idx_site_ts ON telemetry(site_id, timestamp)")
@@ -116,6 +123,15 @@ def init_db():
     conn.execute("CREATE INDEX IF NOT EXISTS idx_clean_site_ts ON cleaning_events(site_id, cleaned_at)")
 
     for sid, cfg in SITE_CALIBRATIONS.items():
+        if cfg.get("wash_cost_inr") is not None:
+            conn.execute(
+                """
+                UPDATE telemetry
+                SET wash_cost_inr = ?
+                WHERE site_id = ? AND (wash_cost_inr = 45000.0 OR wash_cost_inr != ?)
+                """,
+                (cfg["wash_cost_inr"], sid, cfg["wash_cost_inr"]),
+            )
         if cfg.get("initial_wash_at"):
             existing_wash = conn.execute(
                 "SELECT 1 FROM cleaning_events WHERE site_id = ? LIMIT 1",
@@ -359,6 +375,25 @@ def estimate_current_soiling(conn, site_id: str, packet: TelemetryPacket, qualit
     return 0.002
 
 
+def scale_to_wash_cost_inr(system_scale: float, site_id: Optional[str] = None) -> float:
+    """
+    Maps system_scale to realistic array wash cost (INR):
+      - 5 kW Rooftop (scale=1.0): ₹500
+      - 50 kW Commercial (scale=10.0): ₹1,500
+      - 3 MW Utility Plant (scale=600.0): ₹15,000 (600 x ₹25)
+    """
+    if abs(system_scale - 1.0) < 1e-6:
+        return 500.0
+    if abs(system_scale - 10.0) < 1e-6:
+        return 1500.0
+    if abs(system_scale - 600.0) < 1e-6:
+        site_cfg = SITE_CALIBRATIONS.get(site_id) if site_id else None
+        return float(site_cfg["wash_cost_inr"]) if site_cfg and "wash_cost_inr" in site_cfg else 15000.0
+    if system_scale < 10.0:
+        return round(500.0 * system_scale, 2) if system_scale < 1.0 else round(500.0 + (system_scale - 1.0) * (1000.0 / 9.0), 2)
+    return round(max(1500.0, system_scale * 25.0), 2)
+
+
 def _compute_site_status(site_id: str, tariff_inr_per_kwh: float = 6.5, system_scale: float = 1.0):
     conn = get_db_conn()
     latest = conn.execute(
@@ -446,6 +481,7 @@ def _compute_site_status(site_id: str, tariff_inr_per_kwh: float = 6.5, system_s
         "last_24h_actual_kwh": round(meas_24h_kwh * system_scale, 2),
         "last_24h_lost_kwh": daily_energy_loss_kwh,
         "daily_revenue_loss_inr": daily_revenue_loss_inr,
+        "wash_cost_inr": scale_to_wash_cost_inr(system_scale, site_id=site_id),
         "latest_pm10_ugm3": latest["pm10_ugm3"],
         "latest_dust_ugm3": latest["dust_ugm3"],
         "status_badge": "Clean" if soiling_pct < 4.0 else ("Moderate" if soiling_pct < 9.0 else "Action Needed"),
@@ -637,6 +673,7 @@ def _generate_14d_projection(site_id: str, horizon_days: int = 14, system_scale:
         "site_id": site_id,
         "city": city,
         "quality_flag": latest_qflag,
+        "wash_cost_inr": scale_to_wash_cost_inr(system_scale, site_id=site_id),
         "forecast_start": current_ts.isoformat(),
         "model_source": model_source,
         "days": forecast_days,
@@ -734,14 +771,16 @@ def ingest_telemetry(packet: TelemetryPacket):
     conn = get_db_conn()
     quality_flag = classify_telemetry_quality(conn, packet.site_id, packet)
     est_loss = estimate_current_soiling(conn, packet.site_id, packet, quality_flag=quality_flag)
+    wash_cost_inr = float(site_cfg["wash_cost_inr"]) if site_cfg and "wash_cost_inr" in site_cfg else 500.0
 
     conn.execute(
         """
         INSERT OR REPLACE INTO telemetry (
             site_id, city, timestamp, measured_power_kw, expected_clean_kw,
             measured_ghi, ambient_temp_c, relative_humidity_pct, wind_speed_kmh,
-            precipitation_mm, pm10_ugm3, dust_ugm3, estimated_soiling_loss, quality_flag
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            precipitation_mm, pm10_ugm3, dust_ugm3, estimated_soiling_loss, quality_flag,
+            wash_cost_inr
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             packet.site_id,
@@ -758,6 +797,7 @@ def ingest_telemetry(packet: TelemetryPacket):
             packet.dust_ugm3,
             est_loss,
             quality_flag,
+            wash_cost_inr,
         ),
     )
     conn.commit()
@@ -795,7 +835,7 @@ def get_site_status(
 
 @app.get("/fleet")
 def get_fleet_overview(
-    cleaning_cost_inr: float = Query(1500.0, gt=0),
+    cleaning_cost_inr: Optional[float] = Query(None, gt=0),
     tariff_inr_per_kwh: float = Query(6.5, gt=0),
     system_scale: float = Query(10.0, gt=0),
 ):
@@ -803,6 +843,7 @@ def get_fleet_overview(
     Multi-site installer overview: aggregates live soiling %, daily loss,
     and optimal cleaning date across every site in SQLite.
     """
+    resolved_cost = cleaning_cost_inr if cleaning_cost_inr is not None else scale_to_wash_cost_inr(system_scale)
     conn = get_db_conn()
     sites = conn.execute("SELECT DISTINCT site_id FROM telemetry ORDER BY site_id").fetchall()
     conn.close()
@@ -821,7 +862,7 @@ def get_fleet_overview(
         )
         rec = _compute_recommendation(
             sid,
-            cleaning_cost_inr=cleaning_cost_inr,
+            cleaning_cost_inr=resolved_cost,
             tariff_inr_per_kwh=tariff_inr_per_kwh,
             system_scale=system_scale,
         )
@@ -872,13 +913,14 @@ def get_soiling_forecast(
 @app.get("/recommendation")
 def get_cleaning_recommendation(
     site_id: str = Query(...),
-    cleaning_cost_inr: float = Query(500.0, gt=0),
+    cleaning_cost_inr: Optional[float] = Query(None, gt=0),
     tariff_inr_per_kwh: float = Query(6.5, gt=0),
     system_scale: float = Query(1.0, gt=0),
 ):
+    resolved_cost = cleaning_cost_inr if cleaning_cost_inr is not None else scale_to_wash_cost_inr(system_scale, site_id=site_id)
     return _compute_recommendation(
         site_id=site_id,
-        cleaning_cost_inr=cleaning_cost_inr,
+        cleaning_cost_inr=resolved_cost,
         tariff_inr_per_kwh=tariff_inr_per_kwh,
         system_scale=system_scale,
     )

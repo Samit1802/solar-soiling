@@ -77,6 +77,7 @@ MPPT_END_HOUR = 17.75    # 17:45 IST
 BASE_UNIT_KW = 5.0
 SYSTEM_SCALE = 600.0
 NORM_FACTOR = 1.0 / SYSTEM_SCALE
+WASH_COST_INR = 15000.0  # 600 x ₹25 per 5 kW unit for 3 MW utility array wash
 
 WASH_DATE = datetime(2026, 10, 25, 0, 0, 0)
 WASH_COMPLETED_TS = datetime(2026, 10, 25, 18, 0, 0)

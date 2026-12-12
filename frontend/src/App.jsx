@@ -42,7 +42,7 @@ const API_BASE = "http://127.0.0.1:8000";
 const PROFILES = {
   rooftop: { label: "5 kW Rooftop", cost: 500, scale: 1.0, capacity: "5 kW" },
   commercial: { label: "50 kW Commercial", cost: 1500, scale: 10.0, capacity: "50 kW" },
-  utility: { label: "3 MW Utility Plant", cost: 45000, scale: 600.0, capacity: "3 MW" },
+  utility: { label: "3 MW Utility Plant", cost: 15000, scale: 600.0, capacity: "3 MW" },
 };
 
 const TONES = {
