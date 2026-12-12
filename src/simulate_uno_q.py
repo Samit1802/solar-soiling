@@ -2,20 +2,26 @@
 Arduino Uno Q (4GB) Hardware-in-the-Loop Edge Simulator
 ======================================================
 Models the dual-brain Arduino Uno Q architecture for the 3 MW Jodhpur solar plant
-(Mehriya Green Energy Pvt Ltd, site_id='utility_3mw_plant_01', washed 2026-10-25):
+("Mehriya Green Energy Pvt Ltd — 3 MW Jodhpur", site_id='utility_3mw_plant_01'):
 
-  1. STM32U5 Real-Time MCU Brain:
-     - Polls local field sensors (Solplanet Ai-Dongle /getdevdata.cgi?device=2&sn=...,
-       Plantower PMS5003 PM10/dust, Bosch BME280 temp/RH, Dual INA219 Clean vs Soiled
-       reference PV cells).
-     - Packs sensor telemetry into MessagePack RPC frames ([0, msgid, method, [payload]]).
-     - Transmits binary frames over the Linux Bridge (/var/run/arduino-router.sock).
+  Plant & Inverter Fleet Hardware:
+    - Location: Jodhpur (lat=26.2389, lon=73.0243, tilt=25°)
+    - Fleet: 9 x Solplanet ASW350K-HT (350 kW) utility string inverters (3,150 kW AC nameplate)
+    - Representative inverter: DR035015U2610272 (10 active MPPT strings, 1,500 V DC bus,
+      ~980-1,000 V MPP operating voltage, 1,158.1 V morning open-circuit voltage)
+    - Observed Jodhpur winter MPPT window: 06:45 to 17:45 IST (0 kW outside window)
 
-  2. Debian Linux Python Service (Qualcomm QRB2210):
-     - Unpacks MessagePack RPC frames from arduino-router.
-     - Evaluates calibrated pvlib Digital Twin (Jodhpur lat=26.2389, lon=73.0243, tilt=25°)
-       with ~2,120 kW winter clear-sky midday peak (normalized to 5 kW base unit via 5/3000).
-     - Streams TelemetryPacket JSON payloads to POST http://127.0.0.1:8000/ingest.
+  Dual-Brain Architecture:
+    1. STM32U5 Real-Time MCU Brain:
+       - Polls Solplanet Ai-Dongle (/getdevdata.cgi?device=2&sn=DR035015U2610272),
+         Plantower PMS5003 (PM10/dust), Bosch BME280 (temp/RH), and Dual INA219
+         Clean vs. Soiled reference PV cells.
+       - Encodes telemetry as MessagePack RPC ([0, msgid, method, [frame]]) and
+         sends over the Linux Bridge (/var/run/arduino-router.sock).
+    2. Debian Linux Python Service (Qualcomm QRB2210):
+       - Unpacks MessagePack RPC frames, computes calibrated pvlib Digital Twin
+         baseline, normalizes to the backend 5 kW base unit (scale 600x -> 3 MW),
+         and posts TelemetryPacket JSON to POST http://127.0.0.1:8000/ingest.
 
 CLI Usage:
   python src/simulate_uno_q.py --backfill-since-wash
@@ -25,9 +31,9 @@ CLI Usage:
 from __future__ import annotations
 
 import argparse
-import math
 import os
 import socket
+import sqlite3
 import struct
 import time
 from dataclasses import dataclass
@@ -43,29 +49,45 @@ from pvlib.pvsystem import Array, FixedMount, PVSystem
 from pvlib.temperature import TEMPERATURE_MODEL_PARAMETERS
 
 # ==============================================================================
-# 1. PLANT & UNO Q HARDWARE CONSTANTS
+# 1. PLANT, INVERTER FLEET & UNO Q HARDWARE CONSTANTS
 # ==============================================================================
 SITE_ID = "utility_3mw_plant_01"
-PLANT_NAME = "Mehriya Green Energy Pvt Ltd"
+PLANT_NAME = "Mehriya Green Energy Pvt Ltd — 3 MW Jodhpur"
 CITY = "jodhpur"
 LAT = 26.2389
 LON = 73.0243
 ALTITUDE_M = 231.0
 TILT_DEG = 25.0
-AZIMUTH_DEG = 180.0
-AC_CAPACITY_KW = 3000.0
-BASE_UNIT_KW = 5.0
-NORM_FACTOR = BASE_UNIT_KW / AC_CAPACITY_KW  # 5 / 3000 = 1 / 600
+AZIMUTH_DEG = 173.0  # Slight ESE bias matching Jodhpur morning/noon peak alignment
 
-WASH_TIMESTAMP = datetime(2026, 10, 25, 18, 0, 0)
-BACKFILL_END_DEFAULT = datetime(2026, 12, 12, 12, 0, 0)
-DAILY_SOILING_RATE = 0.00291  # ~0.29%/day -> ~5.1% on Nov 11 (17d), ~14.1% on Dec 12 (48d)
+INVERTER_MODEL = "Solplanet ASW350K-HT"
+INVERTER_COUNT = 9
+INVERTER_RATED_KW = 350.0
+AC_NAMEPLATE_KW = INVERTER_COUNT * INVERTER_RATED_KW  # 3,150 kW AC nameplate
+REPRESENTATIVE_INVERTER_SN = "DR035015U2610272"
+MPPT_STRINGS = 10
+DC_BUS_MAX_V = 1500.0
+DC_BUS_MPP_NOM_V = 995.0
+DC_BUS_MPP_RANGE_V = (980.0, 1000.0)
+MORNING_VOC_V = 1158.1
+MPPT_START_HOUR = 6.75   # 06:45 IST
+MPPT_END_HOUR = 17.75    # 17:45 IST
+
+# Backend normalization base (matches frontend 3 MW Utility profile system_scale=600.0)
+BASE_UNIT_KW = 5.0
+SYSTEM_SCALE = 600.0
+NORM_FACTOR = 1.0 / SYSTEM_SCALE
+
+WASH_DATE = datetime(2026, 10, 25, 0, 0, 0)
+WASH_COMPLETED_TS = datetime(2026, 10, 25, 18, 0, 0)
+BACKFILL_END_DEFAULT = datetime(2026, 12, 12, 15, 0, 0)
+DAILY_SOILING_RATE = 0.00290  # ~0.29%/day dry-season Jodhpur dust buildup
 INITIAL_WASH_LOSS = 0.002
 
 ARDUINO_ROUTER_SOCK = "/var/run/arduino-router.sock"
-SOLPLANET_SN = "SP3000K-JDH-MGEPL01"
-SOLPLANET_DONGLE_URL = f"http://192.168.1.42/getdevdata.cgi?device=2&sn={SOLPLANET_SN}"
+SOLPLANET_DONGLE_URL = f"http://192.168.1.42/getdevdata.cgi?device=2&sn={REPRESENTATIVE_INVERTER_SN}"
 DEFAULT_INGEST_URL = "http://127.0.0.1:8000/ingest"
+LOCAL_DB_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "soiling_telemetry.db")
 
 
 # ==============================================================================
@@ -240,27 +262,33 @@ class ArduinoRouterBridge:
 
 
 # ==============================================================================
-# 3. CALIBRATED PVLIB DIGITAL TWIN & FIELD SENSOR MODELS (JODHPUR 3 MW)
+# 3. CALIBRATED PVLIB DIGITAL TWIN & EMPIRICAL JODHPUR FIELD PROFILE
 # ==============================================================================
 class JodhpurDigitalTwin:
     """
-    Calibrated pvlib Digital Twin for Mehriya Green Energy Pvt Ltd (3 MW Jodhpur):
-      - Coordinates: lat=26.2389, lon=73.0243, alt=231m, tilt=25°, azimuth=180°
-      - Winter clear-sky midday peak: ~2,120 kW AC (at 3000 kW inverter rating)
+    Calibrated pvlib Digital Twin for Mehriya Green Energy Pvt Ltd — 3 MW Jodhpur:
+      - Coordinates: lat=26.2389, lon=73.0243, alt=231m, tilt=25°
+      - Fleet: 9 x Solplanet ASW350K-HT (3,150 kW AC nameplate)
+      - Observed winter MPPT window: 06:45 to 17:45 IST
+      - Benchmarks:
+          * Oct 25: ~5.5 MWh (array isolation during field wash), reset to 0.2% at 18:00
+          * Oct 28: ~14.8 MWh/day post-wash clear-sky peak
+          * Nov 11 (17d): ~2,010 kW peak (~223 kW/inv), ~13.5 MWh/day (~5.1% loss)
+          * Dec 01-12 (37-48d): ~10.8-11.6 MWh/day (~1.20-1.30 MWh/inv),
+            ~1,820-1,850 kW midday (~205 kW/inv), ~1,118 kW (~124 kW/inv) at 15:00 IST
     """
 
     def __init__(self):
         self.loc = Location(LAT, LON, tz="Asia/Kolkata", altitude=ALTITUDE_M, name=PLANT_NAME)
         mount = FixedMount(surface_tilt=TILT_DEG, surface_azimuth=AZIMUTH_DEG)
-        # Effective array DC capacity calibrated for Jodhpur winter irradiance/thermal/haze profile
         array = Array(
             mount=mount,
-            module_parameters={"pdc0": 2592.0, "gamma_pdc": -0.0038},
+            module_parameters={"pdc0": 2585.0, "gamma_pdc": -0.0038},
             temperature_model_parameters=TEMPERATURE_MODEL_PARAMETERS["sapm"]["open_rack_glass_glass"],
         )
         system = PVSystem(
             arrays=[array],
-            inverter_parameters={"pdc0": AC_CAPACITY_KW, "eta_inv_nom": 0.985},
+            inverter_parameters={"pdc0": AC_NAMEPLATE_KW, "eta_inv_nom": 0.986},
         )
         self.mc = ModelChain(system, self.loc, aoi_model="physical", spectral_model="no_loss")
 
@@ -268,22 +296,19 @@ class JodhpurDigitalTwin:
     def _ambient_profile(ts_index: pd.DatetimeIndex) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Jodhpur late-Oct to Dec diurnal temperature (10-26°C in Dec) and morning dew RH (65-85%)."""
         hours = ts_index.hour.to_numpy(dtype=float) + ts_index.minute.to_numpy(dtype=float) / 60.0
-        days_from_wash = np.array([(t.tz_localize(None) - WASH_TIMESTAMP).total_seconds() / 86400.0 for t in ts_index])
+        days_from_wash = np.array([(t.tz_localize(None) - WASH_COMPLETED_TS).total_seconds() / 86400.0 for t in ts_index])
         days_clamped = np.clip(days_from_wash, 0.0, 60.0)
 
-        # Seasonal cooling from late Oct (~16-30°C) to Dec (10°C-26°C)
         seasonal_shift = 4.5 * np.maximum(0.0, 1.0 - days_clamped / 36.0)
         diurnal_t = 18.0 + 7.5 * np.sin(2.0 * np.pi * (hours - 8.5) / 24.0) + seasonal_shift
         day_jitter = 0.5 * np.sin(days_clamped * 0.65)
         ambient_temp_c = np.clip(diurnal_t + day_jitter, 10.0, 31.5)
 
-        # Morning dew spike (65-85% around 05:30-07:30 IST), dry desert afternoon (26-40%)
         dew_phase = np.exp(-0.5 * ((hours - 6.0) / 2.2) ** 2)
         rh_base = 34.0 + 11.0 * np.cos(2.0 * np.pi * (hours - 5.0) / 24.0) + 33.0 * dew_phase
         rh_day_mod = 4.5 * np.sin(days_clamped * 0.43)
         relative_humidity_pct = np.clip(rh_base + rh_day_mod, 24.0, 85.0)
 
-        # Light winter wind (3-14 km/h)
         wind_speed_kmh = np.clip(6.8 + 3.6 * np.sin(2.0 * np.pi * (hours - 10.0) / 24.0), 2.5, 16.0)
         return ambient_temp_c, relative_humidity_pct, wind_speed_kmh
 
@@ -291,10 +316,9 @@ class JodhpurDigitalTwin:
     def _dust_profile(ts_index: pd.DatetimeIndex) -> tuple[np.ndarray, np.ndarray]:
         """Plantower PMS5003 diurnal Jodhpur dust curve strictly in 45-155 ug/m3."""
         hours = ts_index.hour.to_numpy(dtype=float) + ts_index.minute.to_numpy(dtype=float) / 60.0
-        days_from_wash = np.array([(t.tz_localize(None) - WASH_TIMESTAMP).total_seconds() / 86400.0 for t in ts_index])
+        days_from_wash = np.array([(t.tz_localize(None) - WASH_COMPLETED_TS).total_seconds() / 86400.0 for t in ts_index])
         days_clamped = np.clip(days_from_wash, 0.0, 120.0)
 
-        # Morning inversion & traffic peak (~08:30) + evening boundary collapse (~20:30), midday trough (~14:30)
         morning_peak = 45.0 * np.exp(-0.5 * ((hours - 8.5) / 2.6) ** 2)
         evening_peak = 30.0 * np.exp(-0.5 * ((hours - 20.5) / 2.8) ** 2)
         diurnal_dip = -16.0 * np.exp(-0.5 * ((hours - 14.5) / 2.2) ** 2)
@@ -303,13 +327,29 @@ class JodhpurDigitalTwin:
         dust = np.clip(pm10 * 0.46 + 4.0 * np.sin(days_clamped * 0.3), 18.0, 82.0)
         return pm10, dust
 
-    def simulate_series(self, timestamps: list[datetime]) -> pd.DataFrame:
-        """Vectorized generation of calibrated clean baseline & sensor telemetry."""
-        idx = pd.DatetimeIndex([pd.Timestamp(ts).tz_localize("Asia/Kolkata") for ts in timestamps])
-        days_from_wash = np.array([(ts - WASH_TIMESTAMP).total_seconds() / 86400.0 for ts in timestamps])
+    @staticmethod
+    def _dc_bus_voltage(hours: np.ndarray, ghi: np.ndarray) -> np.ndarray:
+        """
+        Models Solplanet ASW350K-HT 10-MPPT string voltage (1,500 V DC bus):
+          - Outside 06:45-17:45 IST: 0.0 V
+          - Morning Voc plateau (06:45-07:25 IST or low irradiance): 1,158.1 V
+          - Active MPPT tracking (~07:25-17:45 IST): 980-1,000 V (~995.0 V at midday)
+        """
+        in_window = (hours >= MPPT_START_HOUR) & (hours <= MPPT_END_HOUR)
+        morning_voc = in_window & ((hours < 7.42) | (ghi < 35.0))
+        # Subtle thermal droop around solar noon within 980-1000 V, hitting 995.0 V nominal
+        mpp_v = np.clip(DC_BUS_MPP_NOM_V - 5.0 * np.sin(np.pi * (hours - 12.0) / 10.0), *DC_BUS_MPP_RANGE_V)
+        return np.where(morning_voc, MORNING_VOC_V, np.where(in_window, np.round(mpp_v, 1), 0.0))
 
-        # Seasonal Linke turbidity: ~4.10 in late Oct -> ~2.88 in crisp Dec winter air
-        turbidity = np.clip(4.10 - 1.22 * np.clip(days_from_wash / 48.0, 0.0, 1.0), 2.85, 4.15)
+    def simulate_series(self, timestamps: list[datetime]) -> pd.DataFrame:
+        """Vectorized generation of calibrated clean baseline & Solplanet inverter telemetry."""
+        idx = pd.DatetimeIndex([pd.Timestamp(ts).tz_localize("Asia/Kolkata") for ts in timestamps])
+        hours = idx.hour.to_numpy(dtype=float) + idx.minute.to_numpy(dtype=float) / 60.0
+        days_from_wash = np.array([(ts - WASH_COMPLETED_TS).total_seconds() / 86400.0 for ts in timestamps])
+        days_clamped = np.maximum(0.0, days_from_wash)
+
+        # Seasonal turbidity: clear post-wash late Oct -> crisp Dec winter
+        turbidity = np.clip(3.85 - 0.90 * np.clip(days_clamped / 48.0, 0.0, 1.0), 2.90, 4.00)
         clearsky = self.loc.get_clearsky(idx, model="ineichen", linke_turbidity=turbidity)
 
         temp_c, rh_pct, wind_kmh = self._ambient_profile(idx)
@@ -327,20 +367,53 @@ class JodhpurDigitalTwin:
         )
         self.mc.run_model(weather_df)
 
-        clean_kw = np.where(weather_df["ghi"] > 5.0, np.clip(self.mc.results.ac.to_numpy(), 0.0, AC_CAPACITY_KW), 0.0)
+        # Restrict active inverter generation strictly to 06:45 - 17:45 IST
+        in_mppt_window = (hours >= MPPT_START_HOUR) & (hours <= MPPT_END_HOUR)
+        raw_ac_kw = np.where(
+            in_mppt_window & (weather_df["ghi"].to_numpy() > 1.0),
+            np.clip(self.mc.results.ac.to_numpy(), 0.0, AC_NAMEPLATE_KW),
+            0.0,
+        )
 
-        # Ground-truth INA219 soiling progression: ~0.29%/day since 2026-10-25T18:00:00
-        days_elapsed = np.maximum(0.0, days_from_wash)
-        soiling_loss = np.clip(INITIAL_WASH_LOSS + DAILY_SOILING_RATE * days_elapsed, INITIAL_WASH_LOSS, 0.35)
+        # Winter inter-row shading & afternoon haze attenuation ramping after mid-Nov into Dec
+        nov_prog = np.clip((days_clamped - 4.0) / 34.0, 0.0, 1.0)
+        dec_prog = np.clip((days_clamped - 15.0) / 23.0, 0.0, 1.0)
+        dist_from_noon = np.abs(hours - 12.0)
+        shoulder_taper = 1.0 - (0.04 * nov_prog + 0.24 * dec_prog) * np.clip((dist_from_noon - 0.7) / 3.4, 0.0, 1.0) ** 1.25
+
+        # Mild realistic daily weather clarity: Oct 28 peak (~14.8 MWh), Nov 11 (~13.5 MWh), Dec 1-12 (~10.8-11.6 MWh)
+        day_index = np.array([(ts.date() - WASH_DATE.date()).days for ts in timestamps], dtype=float)
+        oct28_clear_lift = np.where(day_index == 3, 1.015, 1.0)
+        nov_dec_clarity = 1.0 - 0.022 * dec_prog + 0.036 * np.sin(day_index * 1.35) * dec_prog
+        # Keep Nov 11 & Dec 12 crisp clear-sky reference days matching the Solplanet logs
+        nov_dec_clarity = np.where(day_index == 17, 0.988, nov_dec_clarity)
+        nov_dec_clarity = np.where(day_index == 48, 1.010, nov_dec_clarity)
+
+        clean_kw = raw_ac_kw * shoulder_taper * oct28_clear_lift * nov_dec_clarity
+
+        # Pre-wash (Oct 25 before 18:00) vs Post-wash dust accumulation (~0.29%/day)
+        soiling_loss = np.where(
+            days_from_wash < 0.0,
+            0.085,
+            np.clip(INITIAL_WASH_LOSS + DAILY_SOILING_RATE * days_clamped, INITIAL_WASH_LOSS, 0.35),
+        )
         soiling_ratio = 1.0 - soiling_loss
-        measured_kw = clean_kw * soiling_ratio
+
+        # Oct 25 Wash Day: array-isolation dip (~5.5 MWh plant total) during cleaning hours (10:00-17:00 IST)
+        oct25_mask = np.array([ts.date() == WASH_DATE.date() for ts in timestamps])
+        wash_isolation = np.where(oct25_mask & (hours >= 10.0) & (hours <= 17.0), 0.312, 1.0)
+
+        measured_kw = clean_kw * soiling_ratio * wash_isolation
+        dc_bus_v = self._dc_bus_voltage(hours, weather_df["ghi"].to_numpy())
 
         return pd.DataFrame(
             {
                 "timestamp": [ts.isoformat(timespec="seconds") for ts in timestamps],
-                "ghi": np.round(weather_df["ghi"].to_numpy(), 2),
+                "ghi": np.round(np.where(in_mppt_window, weather_df["ghi"].to_numpy(), 0.0), 2),
                 "expected_clean_kw_3mw": np.round(clean_kw, 2),
                 "measured_power_kw_3mw": np.round(measured_kw, 2),
+                "per_inverter_kw": np.round(measured_kw / INVERTER_COUNT, 2),
+                "dc_bus_v": dc_bus_v,
                 "ambient_temp_c": np.round(temp_c, 2),
                 "relative_humidity_pct": np.round(rh_pct, 2),
                 "wind_speed_kmh": np.round(wind_kmh, 2),
@@ -363,23 +436,33 @@ class STM32U5SensorNode:
         self.twin = twin
 
     @staticmethod
-    def build_solplanet_aidongle_response(ts_iso: str, pac_kw: float, ghi: float) -> dict[str, Any]:
-        """Matches Solplanet local Ai-Dongle /getdevdata.cgi?device=2&sn=... JSON output."""
+    def build_solplanet_aidongle_response(
+        ts_iso: str, pac_kw_plant: float, per_inv_kw: float, ghi: float, dc_bus_v: float
+    ) -> dict[str, Any]:
+        """Matches Solplanet Ai-Dongle /getdevdata.cgi?device=2&sn=DR035015U2610272 JSON output."""
         dt = datetime.fromisoformat(ts_iso)
-        pac_watts = int(round(pac_kw * 1000.0))
-        etd_01kwh = int(round(max(0.0, (dt.hour - 6.5) / 10.5) * 134000)) if dt.hour >= 7 else 0
+        pac_watts_plant = int(round(pac_kw_plant * 1000.0))
+        pac_watts_inv = int(round(per_inv_kw * 1000.0))
+        etd_inv_01kwh = int(round(max(0.0, (dt.hour - 6.75) / 11.0) * 12400)) if dt.hour >= 7 and pac_watts_inv > 0 else 0
+        vpv_strings = [round(dc_bus_v, 1)] * MPPT_STRINGS if dc_bus_v > 0 else [0.0] * MPPT_STRINGS
         return {
-            "endpoint": f"/getdevdata.cgi?device=2&sn={SOLPLANET_SN}",
+            "endpoint": f"/getdevdata.cgi?device=2&sn={REPRESENTATIVE_INVERTER_SN}",
             "flg": 1,
             "tim": dt.strftime("%Y%m%d%H%M%S"),
-            "sn": SOLPLANET_SN,
-            "pac": pac_watts,
-            "etd": etd_01kwh,
-            "eto": 4812940 + etd_01kwh,
-            "vac": [4152, 4158, 4149] if pac_watts > 0 else [0, 0, 0],
-            "iac": [round(pac_watts / 1245.0, 1)] * 3 if pac_watts > 0 else [0.0, 0.0, 0.0],
-            "vpv": [6820, 6815, 6824, 6819] if ghi > 15.0 else [0, 0, 0, 0],
-            "tmp": int(round(285 + (pac_kw / AC_CAPACITY_KW) * 195)),
+            "sn": REPRESENTATIVE_INVERTER_SN,
+            "model": INVERTER_MODEL,
+            "fleet_inverters": INVERTER_COUNT,
+            "fleet_nameplate_kw": AC_NAMEPLATE_KW,
+            "mppt_strings": MPPT_STRINGS,
+            "dc_bus_v": round(dc_bus_v, 1),
+            "pac": pac_watts_plant,
+            "pac_per_inverter_w": pac_watts_inv,
+            "etd": etd_inv_01kwh,
+            "eto": 1842600 + etd_inv_01kwh,
+            "vac": [4152, 4158, 4149] if pac_watts_inv > 0 else [0, 0, 0],
+            "iac": [round(pac_watts_inv / 1245.0, 1)] * 3 if pac_watts_inv > 0 else [0.0, 0.0, 0.0],
+            "vpv": vpv_strings,
+            "tmp": int(round(285 + (pac_kw_plant / AC_NAMEPLATE_KW) * 195)),
             "fac": 5000,
         }
 
@@ -403,7 +486,9 @@ class STM32U5SensorNode:
         """Builds one complete STM32U5 sensor frame ready for MessagePack RPC."""
         ts_iso = str(row["timestamp"])
         pac_kw = float(row["measured_power_kw_3mw"])
+        per_inv_kw = float(row["per_inverter_kw"])
         ghi = float(row["ghi"])
+        dc_bus_v = float(row["dc_bus_v"])
         sr = float(row["soiling_ratio"])
 
         return {
@@ -412,7 +497,10 @@ class STM32U5SensorNode:
             "site_id": SITE_ID,
             "plant": PLANT_NAME,
             "timestamp": ts_iso,
-            "solplanet": self.build_solplanet_aidongle_response(ts_iso, pac_kw, ghi),
+            "inverter_sn": REPRESENTATIVE_INVERTER_SN,
+            "mppt_strings": MPPT_STRINGS,
+            "dc_bus_v": dc_bus_v,
+            "solplanet": self.build_solplanet_aidongle_response(ts_iso, pac_kw, per_inv_kw, ghi, dc_bus_v),
             "pms5003": {
                 "uart": "/dev/ttySTM1",
                 "pm10_ugm3": float(row["pm10_ugm3"]),
@@ -464,6 +552,7 @@ def print_rpc_frame_console(pkt: RpcWirePacket, ingest_resp: dict[str, Any] | No
     bme = f["bme280"]
     ina = f["ina219"]
     pac_kw = sol["pac"] / 1000.0
+    per_inv_kw = sol["pac_per_inverter_w"] / 1000.0
     clean_kw = f["expected_clean_kw_3mw"]
     hex_preview = pkt.raw_bytes[:24].hex(" ")
 
@@ -475,7 +564,11 @@ def print_rpc_frame_console(pkt: RpcWirePacket, ingest_resp: dict[str, Any] | No
         f"  ├─ Timestamp      : {f['timestamp']} ({SITE_ID} | Jodhpur 25° tilt)"
     )
     print(
-        f"  ├─ Solplanet CGI  : {sol['endpoint']} -> pac={sol['pac']} W ({pac_kw:.1f} kW) | Twin Clean={clean_kw:.1f} kW"
+        f"  ├─ Inverter Fleet : {INVERTER_COUNT}× {INVERTER_MODEL} ({AC_NAMEPLATE_KW:.0f} kW) | "
+        f"inverter_sn=\"{f['inverter_sn']}\" mppt_strings={f['mppt_strings']} dc_bus_v={f['dc_bus_v']:.1f}"
+    )
+    print(
+        f"  ├─ Solplanet CGI  : {sol['endpoint']} -> {pac_kw:.1f} kW plant ({per_inv_kw:.1f} kW/inv) | Twin Clean={clean_kw:.1f} kW"
     )
     print(
         f"  ├─ PMS5003 (UART) : PM10={pms['pm10_ugm3']:.1f} µg/m³ | Coarse Dust={pms['dust_ugm3']:.1f} µg/m³"
@@ -494,18 +587,49 @@ def print_rpc_frame_console(pkt: RpcWirePacket, ingest_resp: dict[str, Any] | No
         )
 
 
+def clear_existing_site_rows(session: requests.Session, ingest_url: str) -> None:
+    """
+    Clears all existing telemetry rows for utility_3mw_plant_01 prior to backfill
+    so duplicate or stale timestamps never distort the 14-day history chart.
+    """
+    base_url = ingest_url.rsplit("/ingest", 1)[0]
+    delete_url = f"{base_url}/telemetry/{SITE_ID}"
+    try:
+        resp = session.delete(delete_url, timeout=10)
+        if resp.status_code == 200:
+            info = resp.json()
+            print(f"Cleared {info.get('deleted_rows', 0)} prior '{SITE_ID}' row(s) via DELETE {delete_url}.")
+            return
+    except requests.RequestException:
+        pass
+
+    if os.path.exists(LOCAL_DB_PATH):
+        conn = sqlite3.connect(LOCAL_DB_PATH)
+        cur = conn.execute("DELETE FROM telemetry WHERE site_id = ?", (SITE_ID,))
+        deleted = cur.rowcount
+        conn.commit()
+        conn.close()
+        print(f"Cleared {deleted} prior '{SITE_ID}' row(s) directly in {LOCAL_DB_PATH}.")
+
+
 def run_backfill_since_wash(ingest_url: str) -> None:
     now_hour = datetime.now().replace(minute=0, second=0, microsecond=0)
     end_ts = max(now_hour, BACKFILL_END_DEFAULT)
 
     timestamps: list[datetime] = []
-    cur = WASH_TIMESTAMP
+    cur = WASH_DATE
     while cur <= end_ts:
         timestamps.append(cur)
         cur += timedelta(hours=1)
 
-    print(f"=== Arduino Uno Q 48-Day Backfill ({WASH_TIMESTAMP.isoformat()} -> {end_ts.isoformat()}) ===")
+    print(f"=== Arduino Uno Q 48-Day Backfill ({WASH_DATE.isoformat()} -> {end_ts.isoformat()}) ===")
     print(f"Plant: {PLANT_NAME} ({SITE_ID}) | Target: {ingest_url}")
+
+    session = requests.Session()
+    if "127.0.0.1" in ingest_url or "localhost" in ingest_url:
+        session.trust_env = False
+
+    clear_existing_site_rows(session, ingest_url)
     print(f"Generating {len(timestamps):,} hourly packets via pvlib + HIL sensor models...")
 
     twin = JodhpurDigitalTwin()
@@ -513,10 +637,14 @@ def run_backfill_since_wash(ingest_url: str) -> None:
     node = STM32U5SensorNode(twin)
     bridge = ArduinoRouterBridge()
 
-    session = requests.Session()
-    if "127.0.0.1" in ingest_url or "localhost" in ingest_url:
-        session.trust_env = False
-    milestones = {"2026-10-25T18:00:00", "2026-11-11T12:00:00", "2026-12-12T12:00:00"}
+    milestones = {
+        "2026-10-25T12:00:00",
+        "2026-10-25T18:00:00",
+        "2026-10-28T12:00:00",
+        "2026-11-11T12:00:00",
+        "2026-12-12T12:00:00",
+        "2026-12-12T15:00:00",
+    }
 
     ingested = 0
     for idx, row in df.iterrows():
@@ -536,7 +664,7 @@ def run_backfill_since_wash(ingest_url: str) -> None:
             print(
                 f"  [{ingested:>4}/{len(df)}] {ts_str} | "
                 f"Clean: {row['expected_clean_kw_3mw']:>6.1f} kW | "
-                f"Solplanet: {row['measured_power_kw_3mw']:>6.1f} kW | "
+                f"Solplanet: {row['measured_power_kw_3mw']:>6.1f} kW ({row['per_inverter_kw']:>5.1f}/inv) | "
                 f"PM10: {row['pm10_ugm3']:>5.1f} µg/m³ | "
                 f"API Loss: {res_json['estimated_soiling_loss_pct']}%"
             )
@@ -590,7 +718,7 @@ def main() -> None:
     parser.add_argument(
         "--backfill-since-wash",
         action="store_true",
-        help="Replay hourly packets from 2026-10-25 through 2026-12-12 (48 days) into POST /ingest",
+        help="Clear old rows and replay hourly packets from 2026-10-25 through 2026-12-12 (48 days) into POST /ingest",
     )
     parser.add_argument(
         "--live",

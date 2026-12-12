@@ -39,15 +39,24 @@ CITY_TILTS = {
 # Site-specific hardware & digital-twin calibration profiles
 SITE_CALIBRATIONS = {
     "utility_3mw_plant_01": {
-        "site_name": "Mehriya Green Energy Pvt Ltd (3 MW Jodhpur)",
+        "site_name": "Mehriya Green Energy Pvt Ltd — 3 MW Jodhpur",
         "city": "jodhpur",
         "lat": 26.2389,
         "lon": 73.0243,
         "altitude": 231.0,
         "tilt_deg": 25.0,
-        "ac_capacity_kw": 3000.0,
+        "inverter_model": "Solplanet ASW350K-HT",
+        "inverter_count": 9,
+        "inverter_rated_kw": 350.0,
+        "ac_capacity_kw": 3150.0,  # 9 x 350 kW AC nameplate
+        "representative_inverter_sn": "DR035015U2610272",
+        "mppt_strings": 10,
+        "dc_bus_max_v": 1500.0,
+        "mpp_voltage_range_v": (980.0, 1000.0),
+        "morning_voc_v": 1158.1,
+        "mppt_window_ist": ("06:45", "17:45"),
         "base_unit_kw": 5.0,
-        "system_scale": 600.0,
+        "system_scale": 600.0,  # Matches frontend 3 MW Utility profile scale (600x 5 kW base)
         "winter_clean_peak_kw": 2120.0,
         "winter_clean_base_kw": round(2120.0 / 600.0, 4),  # 3.5333 kW on 5 kW base unit
         "winter_ghi_ref_wm2": 680.0,
@@ -357,6 +366,21 @@ def _build_winter_fallback_weather(start_ts: pd.Timestamp, horizon_days: int = 1
     )
 
 
+def _apply_clean_power_calibration(df: pd.DataFrame, site_cfg: Optional[dict]) -> pd.Series:
+    """Computes normalized 5 kW base clean_power_kw using site-specific tilt/MPPT window when configured."""
+    if site_cfg:
+        ghi_ref = site_cfg["winter_ghi_ref_wm2"]
+        base_peak = site_cfg["winter_clean_base_kw"]
+        hrs = df.index.hour + df.index.minute / 60.0
+        in_mppt_window = (hrs >= 6.75) & (hrs <= 17.75)
+        return np.where(
+            in_mppt_window,
+            np.clip((df["shortwave_radiation"] / ghi_ref) * base_peak, 0.0, site_cfg["base_unit_kw"]),
+            0.0,
+        )
+    return (df["shortwave_radiation"] / 1000.0) * 5.0 * 0.82
+
+
 def _fetch_live_14d_weather(
     city: str,
     horizon_days: int = 14,
@@ -394,18 +418,7 @@ def _fetch_live_14d_weather(
     except Exception:
         merged = _build_winter_fallback_weather(fallback_start or pd.Timestamp.now(), horizon_days=horizon_days)
 
-    if site_cfg:
-        # Calibrate 25-deg tilted Jodhpur winter clear-sky peak to ~2,120 kW (3.5333 kW on 5 kW base unit)
-        ghi_ref = site_cfg["winter_ghi_ref_wm2"]
-        base_peak = site_cfg["winter_clean_base_kw"]
-        merged["clean_power_kw"] = np.clip(
-            (merged["shortwave_radiation"] / ghi_ref) * base_peak,
-            0.0,
-            site_cfg["base_unit_kw"],
-        )
-    else:
-        # Estimate clean kW on 5 kW base unit from GHI (~0.82 performance ratio)
-        merged["clean_power_kw"] = (merged["shortwave_radiation"] / 1000.0) * 5.0 * 0.82
+    merged["clean_power_kw"] = _apply_clean_power_calibration(merged, site_cfg)
     return merged
 
 
@@ -443,15 +456,7 @@ def _generate_14d_projection(site_id: str, horizon_days: int = 14, system_scale:
         future_slice = live_df[live_df.index > current_ts].iloc[: horizon_days * 24].copy()
         if future_slice.empty:
             future_slice = _build_winter_fallback_weather(current_ts, horizon_days=horizon_days)
-            if site_cfg:
-                future_slice["clean_power_kw"] = np.clip(
-                    (future_slice["shortwave_radiation"] / site_cfg["winter_ghi_ref_wm2"])
-                    * site_cfg["winter_clean_base_kw"],
-                    0.0,
-                    site_cfg["base_unit_kw"],
-                )
-            else:
-                future_slice["clean_power_kw"] = (future_slice["shortwave_radiation"] / 1000.0) * 5.0 * 0.82
+            future_slice["clean_power_kw"] = _apply_clean_power_calibration(future_slice, site_cfg)
 
     if future_slice.empty:
         raise HTTPException(status_code=400, detail="Unable to load future weather horizon.")
@@ -583,7 +588,7 @@ def ingest_telemetry(packet: TelemetryPacket):
     site_cfg = SITE_CALIBRATIONS.get(packet.site_id)
     if site_cfg and max(packet.expected_clean_kw, packet.measured_power_kw) > 25.0:
         # Normalize raw 3 MW plant kW payloads to 5 kW base unit so frontend system_scale=600 stays consistent
-        norm_factor = site_cfg["base_unit_kw"] / site_cfg["ac_capacity_kw"]
+        norm_factor = 1.0 / site_cfg["system_scale"]
         packet = packet.model_copy(
             update={
                 "measured_power_kw": round(packet.measured_power_kw * norm_factor, 4),
@@ -953,6 +958,17 @@ def get_site_history(
         "daily": daily,
         "cleaning_events": cleaning_events,
     }
+
+
+@app.delete("/telemetry/{site_id}")
+def clear_site_telemetry(site_id: str):
+    """Clears stored telemetry rows for a site prior to clean historical backfill."""
+    conn = get_db_conn()
+    cur = conn.execute("DELETE FROM telemetry WHERE site_id = ?", (site_id,))
+    deleted = cur.rowcount
+    conn.commit()
+    conn.close()
+    return {"status": "cleared", "site_id": site_id, "deleted_rows": deleted}
 
 
 class CleanEventRequest(BaseModel):
