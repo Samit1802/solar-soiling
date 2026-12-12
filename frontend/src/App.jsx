@@ -34,6 +34,7 @@ import {
   Cpu,
   History,
   Droplets,
+  ShieldCheck,
 } from "lucide-react";
 
 const API_BASE = "http://127.0.0.1:8000";
@@ -1063,6 +1064,15 @@ export default function App() {
   const alertTone =
     alertResult && alertResult.status === "sent" ? "ok" : alertResult && alertResult.status === "simulated" ? "warn" : "crit";
   const alertTime = (alertAt || new Date()).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+  const qFlag = statusData && statusData.quality_flag ? statusData.quality_flag : "VALID";
+  const anomalyCount = statusData ? Number(statusData.filtered_anomalies_count || 0) : 0;
+  const isHygieneFlagged = qFlag === "GRID_TRIP_OR_CURTAILMENT" || qFlag === "CLOUD_TRANSIENT";
+  const hygieneChipLabel = isHygieneFlagged
+    ? qFlag === "GRID_TRIP_OR_CURTAILMENT"
+      ? "Data Hygiene: Grid Trip Held"
+      : "Data Hygiene: Cloud Transient Held"
+    : "Data Hygiene: Active";
+  const scrubbedLabel = `${anomalyCount} ${anomalyCount === 1 ? "Anomaly" : "Anomalies"} Scrubbed`;
 
   return (
     <div className="shell">
@@ -1078,6 +1088,22 @@ export default function App() {
                 <span className="live-dot" />
                 Live telemetry
               </span>
+              {statusData && (
+                <span
+                  className="hygiene-chip"
+                  data-flagged={isHygieneFlagged ? "true" : undefined}
+                  title={
+                    isHygieneFlagged
+                      ? `Latest packet flagged (${qFlag}); holding last VALID soiling ratio while reporting raw inverter telemetry.`
+                      : "Deterministic physics filter excludes grid trips, wash shutdowns, and passing cloud transients from soiling & ROI calculations."
+                  }
+                >
+                  {isHygieneFlagged ? <AlertTriangle size={12} /> : <ShieldCheck size={12} />}
+                  <span>{hygieneChipLabel}</span>
+                  <span className="hygiene-sep">·</span>
+                  <span>{scrubbedLabel}</span>
+                </span>
+              )}
             </h1>
             <p>Soiling intelligence and wash scheduling for solar fleets</p>
           </div>

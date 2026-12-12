@@ -92,11 +92,17 @@ def init_db():
             pm10_ugm3 REAL NOT NULL,
             dust_ugm3 REAL NOT NULL,
             estimated_soiling_loss REAL NOT NULL,
+            quality_flag TEXT NOT NULL DEFAULT 'VALID',
             UNIQUE(site_id, timestamp)
         )
         """
     )
+    try:
+        conn.execute("ALTER TABLE telemetry ADD COLUMN quality_flag TEXT NOT NULL DEFAULT 'VALID'")
+    except sqlite3.OperationalError:
+        pass  # Column already exists in upgraded local DB
     conn.execute("CREATE INDEX IF NOT EXISTS idx_site_ts ON telemetry(site_id, timestamp)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_site_q_ts ON telemetry(site_id, quality_flag, timestamp)")
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS cleaning_events (
@@ -194,6 +200,7 @@ class TelemetryPacket(BaseModel):
     precipitation_mm: float = Field(..., ge=0.0)
     pm10_ugm3: float = Field(..., ge=0.0)
     dust_ugm3: float = Field(..., ge=0.0)
+    dc_bus_v: Optional[float] = Field(None, ge=0.0, description="Optional inverter DC bus voltage (V) for trip detection")
 
 
 class AlertRequest(BaseModel):
@@ -206,34 +213,98 @@ class AlertRequest(BaseModel):
 
 
 # ==========================================
-# 5. CORE HELPERS (ESTIMATOR, FORECASTER, OPTIMIZER)
+# 5. CORE HELPERS (HYGIENE, ESTIMATOR, FORECASTER, OPTIMIZER)
 # ==========================================
-def estimate_current_soiling(conn, site_id: str, packet: TelemetryPacket) -> float:
-    last_wash = conn.execute(
+ANOMALY_QUALITY_FLAGS = ("GRID_TRIP_OR_CURTAILMENT", "CLOUD_TRANSIENT")
+
+
+def _get_last_wash_ts(conn, site_id: str, up_to_ts: str) -> Optional[str]:
+    row = conn.execute(
         """
         SELECT cleaned_at FROM cleaning_events
         WHERE site_id = ? AND cleaned_at <= ?
         ORDER BY cleaned_at DESC
         LIMIT 1
         """,
-        (site_id, packet.timestamp),
+        (site_id, up_to_ts),
     ).fetchone()
+    return row["cleaned_at"] if row else None
 
-    if last_wash:
+
+def classify_telemetry_quality(conn, site_id: str, packet: TelemetryPacket) -> str:
+    """
+    Deterministic physics-based telemetry hygiene classifier:
+      - NIGHT_IDLE: ghi < 150 W/m²
+      - GRID_TRIP_OR_CURTAILMENT: ghi >= 150 AND (measured_kw < 0.15 * expected_clean_kw OR dc_bus_v < 850 V)
+      - CLOUD_TRANSIENT: ghi >= 150 AND PR drops > 25% below rolling median of last 3 VALID daytime readings
+      - VALID: normal daytime readings suitable for soiling estimation
+    """
+    if packet.measured_ghi < 150.0:
+        return "NIGHT_IDLE"
+
+    low_power = packet.expected_clean_kw > 0.0 and packet.measured_power_kw < 0.15 * packet.expected_clean_kw
+    low_dc_bus = packet.dc_bus_v is not None and packet.dc_bus_v < 850.0
+    if low_power or low_dc_bus:
+        return "GRID_TRIP_OR_CURTAILMENT"
+
+    if packet.expected_clean_kw > 0.0:
+        last_wash_ts = _get_last_wash_ts(conn, site_id, packet.timestamp)
+        if last_wash_ts:
+            recent_valid = conn.execute(
+                """
+                SELECT measured_power_kw, expected_clean_kw
+                FROM telemetry
+                WHERE site_id = ? AND quality_flag = 'VALID'
+                  AND measured_ghi >= 150.0 AND expected_clean_kw > 0.0
+                  AND timestamp > ? AND timestamp < ?
+                ORDER BY timestamp DESC
+                LIMIT 3
+                """,
+                (site_id, last_wash_ts, packet.timestamp),
+            ).fetchall()
+        else:
+            recent_valid = conn.execute(
+                """
+                SELECT measured_power_kw, expected_clean_kw
+                FROM telemetry
+                WHERE site_id = ? AND quality_flag = 'VALID'
+                  AND measured_ghi >= 150.0 AND expected_clean_kw > 0.0
+                  AND timestamp < ?
+                ORDER BY timestamp DESC
+                LIMIT 3
+                """,
+                (site_id, packet.timestamp),
+            ).fetchall()
+
+        if recent_valid:
+            median_pr = float(
+                np.median([r["measured_power_kw"] / r["expected_clean_kw"] for r in recent_valid])
+            )
+            current_pr = packet.measured_power_kw / packet.expected_clean_kw
+            if median_pr > 0.0 and current_pr < median_pr * 0.75:
+                return "CLOUD_TRANSIENT"
+
+    return "VALID"
+
+
+def estimate_current_soiling(conn, site_id: str, packet: TelemetryPacket, quality_flag: str = "VALID") -> float:
+    last_wash_ts = _get_last_wash_ts(conn, site_id, packet.timestamp)
+
+    if last_wash_ts:
         rows = conn.execute(
             """
-            SELECT measured_power_kw, expected_clean_kw, precipitation_mm
+            SELECT measured_power_kw, expected_clean_kw, precipitation_mm, quality_flag
             FROM telemetry
             WHERE site_id = ? AND timestamp > ? AND timestamp <= ?
             ORDER BY timestamp DESC
             LIMIT 72
             """,
-            (site_id, last_wash["cleaned_at"], packet.timestamp),
+            (site_id, last_wash_ts, packet.timestamp),
         ).fetchall()
     else:
         rows = conn.execute(
             """
-            SELECT measured_power_kw, expected_clean_kw, precipitation_mm
+            SELECT measured_power_kw, expected_clean_kw, precipitation_mm, quality_flag
             FROM telemetry
             WHERE site_id = ? AND timestamp <= ?
             ORDER BY timestamp DESC
@@ -246,40 +317,46 @@ def estimate_current_soiling(conn, site_id: str, packet: TelemetryPacket) -> flo
     if recent_rain >= 5.0 and packet.precipitation_mm > 0.2:
         return 0.002
 
-    valid_ratios = []
-    if packet.expected_clean_kw >= 1.5 and packet.measured_ghi >= 350.0:
-        valid_ratios.append(packet.measured_power_kw / packet.expected_clean_kw)
+    if quality_flag == "VALID":
+        valid_ratios = []
+        if packet.expected_clean_kw >= 1.5 and packet.measured_ghi >= 350.0:
+            valid_ratios.append(packet.measured_power_kw / packet.expected_clean_kw)
 
-    sample_target = 5 if site_id in SITE_CALIBRATIONS else 12
-    for r in rows:
-        if r["expected_clean_kw"] >= 1.5:
-            valid_ratios.append(r["measured_power_kw"] / r["expected_clean_kw"])
-        if len(valid_ratios) >= sample_target:
-            break
+        sample_target = 5 if site_id in SITE_CALIBRATIONS else 12
+        for r in rows:
+            if r["quality_flag"] == "VALID" and r["expected_clean_kw"] >= 1.5:
+                valid_ratios.append(r["measured_power_kw"] / r["expected_clean_kw"])
+            if len(valid_ratios) >= sample_target:
+                break
 
-    if valid_ratios:
-        median_sr = float(np.clip(np.median(valid_ratios), 0.65, 1.0))
-        return round(1.0 - median_sr, 4)
+        if valid_ratios:
+            median_sr = float(np.clip(np.median(valid_ratios), 0.65, 1.0))
+            return round(1.0 - median_sr, 4)
 
-    if last_wash:
-        prev = conn.execute(
+    # Non-VALID packet (NIGHT_IDLE, GRID_TRIP_OR_CURTAILMENT, CLOUD_TRANSIENT) or low-sun fallback:
+    # hold the last VALID estimated soiling loss since the latest wash
+    if last_wash_ts:
+        prev_valid = conn.execute(
             """
             SELECT estimated_soiling_loss FROM telemetry
-            WHERE site_id = ? AND timestamp > ? AND timestamp <= ?
+            WHERE site_id = ? AND quality_flag = 'VALID' AND timestamp > ? AND timestamp <= ?
             ORDER BY timestamp DESC LIMIT 1
             """,
-            (site_id, last_wash["cleaned_at"], packet.timestamp),
+            (site_id, last_wash_ts, packet.timestamp),
         ).fetchone()
     else:
-        prev = conn.execute(
+        prev_valid = conn.execute(
             """
             SELECT estimated_soiling_loss FROM telemetry
-            WHERE site_id = ? AND timestamp <= ?
+            WHERE site_id = ? AND quality_flag = 'VALID' AND timestamp <= ?
             ORDER BY timestamp DESC LIMIT 1
             """,
             (site_id, packet.timestamp),
         ).fetchone()
-    return float(prev["estimated_soiling_loss"]) if prev else 0.002
+    if prev_valid:
+        return float(prev_valid["estimated_soiling_loss"])
+
+    return 0.002
 
 
 def _compute_site_status(site_id: str, tariff_inr_per_kwh: float = 6.5, system_scale: float = 1.0):
@@ -293,34 +370,76 @@ def _compute_site_status(site_id: str, tariff_inr_per_kwh: float = 6.5, system_s
         conn.close()
         raise HTTPException(status_code=404, detail=f"No telemetry found for site_id='{site_id}'.")
 
-    last_24 = conn.execute(
+    latest_ts = datetime.fromisoformat(latest["timestamp"])
+    cutoff_24h_str = (latest_ts - timedelta(hours=24)).isoformat(timespec="seconds")
+    cutoff_30d_str = (latest_ts - timedelta(days=30)).isoformat(timespec="seconds")
+
+    # Hold the last VALID soiling loss if the latest packet is tripped, transient, or night idle
+    latest_valid = conn.execute(
         """
-        SELECT expected_clean_kw, measured_power_kw
-        FROM telemetry
-        WHERE site_id = ?
-        ORDER BY timestamp DESC
-        LIMIT 24
+        SELECT estimated_soiling_loss FROM telemetry
+        WHERE site_id = ? AND quality_flag = 'VALID'
+        ORDER BY timestamp DESC LIMIT 1
         """,
         (site_id,),
+    ).fetchone()
+
+    valid_24h_rows = conn.execute(
+        """
+        SELECT timestamp, expected_clean_kw, measured_power_kw
+        FROM telemetry
+        WHERE site_id = ? AND quality_flag = 'VALID' AND timestamp > ? AND timestamp <= ?
+        ORDER BY timestamp ASC
+        """,
+        (site_id, cutoff_24h_str, latest["timestamp"]),
     ).fetchall()
+
+    anomalies_row = conn.execute(
+        """
+        SELECT COUNT(*) AS cnt
+        FROM telemetry
+        WHERE site_id = ?
+          AND quality_flag IN ('GRID_TRIP_OR_CURTAILMENT', 'CLOUD_TRANSIENT')
+          AND timestamp >= ? AND timestamp <= ?
+        """,
+        (site_id, cutoff_30d_str, latest["timestamp"]),
+    ).fetchone()
     conn.close()
 
-    raw_clean_24h_kwh = sum(r["expected_clean_kw"] for r in last_24)
-    meas_24h_kwh = sum(r["measured_power_kw"] for r in last_24)
+    # Bucket VALID rows by hour so sub-hourly live readings do not inflate 24h energy sums
+    hourly_valid = {}
+    for r in valid_24h_rows:
+        hr_key = str(r["timestamp"])[:13]
+        b = hourly_valid.setdefault(hr_key, {"clean_sum": 0.0, "meas_sum": 0.0, "cnt": 0})
+        b["clean_sum"] += float(r["expected_clean_kw"])
+        b["meas_sum"] += float(r["measured_power_kw"])
+        b["cnt"] += 1
+
+    raw_clean_24h_kwh = sum(b["clean_sum"] / b["cnt"] for b in hourly_valid.values())
+    meas_24h_kwh = sum(b["meas_sum"] / b["cnt"] for b in hourly_valid.values())
     daily_clean_kwh = (
         raw_clean_24h_kwh * system_scale
         if raw_clean_24h_kwh > 0
         else 5.0 * system_scale * 5.5
     )
-    current_soiling_loss = float(latest["estimated_soiling_loss"])
+
+    current_soiling_loss = float(
+        latest_valid["estimated_soiling_loss"] if latest_valid else latest["estimated_soiling_loss"]
+    )
     daily_energy_loss_kwh = round(daily_clean_kwh * current_soiling_loss, 2)
     daily_revenue_loss_inr = round(daily_energy_loss_kwh * tariff_inr_per_kwh, 2)
     soiling_pct = round(current_soiling_loss * 100, 2)
+    quality_flag = latest["quality_flag"] if "quality_flag" in latest.keys() and latest["quality_flag"] else "VALID"
+    filtered_anomalies_count = int(anomalies_row["cnt"]) if anomalies_row else 0
 
     return {
         "site_id": site_id,
         "city": latest["city"],
         "last_updated": latest["timestamp"],
+        "quality_flag": quality_flag,
+        "filtered_anomalies_count": filtered_anomalies_count,
+        "latest_measured_power_kw": round(float(latest["measured_power_kw"]) * system_scale, 2),
+        "latest_expected_clean_kw": round(float(latest["expected_clean_kw"]) * system_scale, 2),
         "current_soiling_pct": soiling_pct,
         "soiling_ratio": round(1.0 - current_soiling_loss, 4),
         "last_24h_clean_kwh": round(daily_clean_kwh, 2),
@@ -428,15 +547,30 @@ def _generate_14d_projection(site_id: str, horizon_days: int = 14, system_scale:
         "SELECT * FROM telemetry WHERE site_id = ? ORDER BY timestamp DESC LIMIT 1",
         (site_id,),
     ).fetchone()
-    conn.close()
-
     if not latest:
+        conn.close()
         raise HTTPException(status_code=404, detail=f"Site '{site_id}' not found.")
+
+    latest_qflag = latest["quality_flag"] if "quality_flag" in latest.keys() and latest["quality_flag"] else "VALID"
+    latest_valid = conn.execute(
+        """
+        SELECT estimated_soiling_loss FROM telemetry
+        WHERE site_id = ? AND quality_flag = 'VALID'
+        ORDER BY timestamp DESC LIMIT 1
+        """,
+        (site_id,),
+    ).fetchone()
+    conn.close()
 
     site_cfg = SITE_CALIBRATIONS.get(site_id)
     city = latest["city"]
     current_ts = pd.to_datetime(latest["timestamp"])
-    current_loss = float(latest["estimated_soiling_loss"])
+    # Hold last VALID soiling percentage if latest reading is flagged or night idle
+    current_loss = float(
+        latest_valid["estimated_soiling_loss"]
+        if (latest_qflag != "VALID" and latest_valid)
+        else latest["estimated_soiling_loss"]
+    )
     tilt = site_cfg["tilt_deg"] if site_cfg else CITY_TILTS.get(city, 23.0)
     tilt_factor = np.cos(np.deg2rad(tilt))
 
@@ -502,6 +636,7 @@ def _generate_14d_projection(site_id: str, horizon_days: int = 14, system_scale:
     return {
         "site_id": site_id,
         "city": city,
+        "quality_flag": latest_qflag,
         "forecast_start": current_ts.isoformat(),
         "model_source": model_source,
         "days": forecast_days,
@@ -597,15 +732,16 @@ def ingest_telemetry(packet: TelemetryPacket):
         )
 
     conn = get_db_conn()
-    est_loss = estimate_current_soiling(conn, packet.site_id, packet)
+    quality_flag = classify_telemetry_quality(conn, packet.site_id, packet)
+    est_loss = estimate_current_soiling(conn, packet.site_id, packet, quality_flag=quality_flag)
 
     conn.execute(
         """
         INSERT OR REPLACE INTO telemetry (
             site_id, city, timestamp, measured_power_kw, expected_clean_kw,
             measured_ghi, ambient_temp_c, relative_humidity_pct, wind_speed_kmh,
-            precipitation_mm, pm10_ugm3, dust_ugm3, estimated_soiling_loss
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            precipitation_mm, pm10_ugm3, dust_ugm3, estimated_soiling_loss, quality_flag
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             packet.site_id,
@@ -621,6 +757,7 @@ def ingest_telemetry(packet: TelemetryPacket):
             packet.pm10_ugm3,
             packet.dust_ugm3,
             est_loss,
+            quality_flag,
         ),
     )
     conn.commit()
@@ -630,6 +767,7 @@ def ingest_telemetry(packet: TelemetryPacket):
         "status": "ingested",
         "site_id": packet.site_id,
         "timestamp": packet.timestamp,
+        "quality_flag": quality_flag,
         "estimated_soiling_loss_pct": round(est_loss * 100, 2),
     }
 
@@ -700,6 +838,8 @@ def get_fleet_overview(
                 "site_id": sid,
                 "city": st["city"],
                 "last_updated": st["last_updated"],
+                "quality_flag": st["quality_flag"],
+                "filtered_anomalies_count": st["filtered_anomalies_count"],
                 "current_soiling_pct": st["current_soiling_pct"],
                 "status_badge": st["status_badge"],
                 "daily_energy_loss_kwh": daily_energy_loss_kwh,
@@ -850,7 +990,7 @@ def get_site_history(
     rows = conn.execute(
         """
         SELECT timestamp, measured_power_kw, expected_clean_kw, measured_ghi,
-               precipitation_mm, pm10_ugm3, estimated_soiling_loss
+               precipitation_mm, pm10_ugm3, estimated_soiling_loss, quality_flag
         FROM telemetry
         WHERE site_id = ? AND timestamp >= ?
         ORDER BY timestamp ASC
@@ -903,12 +1043,15 @@ def get_site_history(
         day_date = dt.date()
         if day_date >= start_date:
             d = daily_buckets.setdefault(
-                day_date, {"pm10_sum": 0.0, "rain_sum": 0.0, "count": 0, "last_loss": 0.0}
+                day_date, {"pm10_sum": 0.0, "rain_sum": 0.0, "count": 0, "last_loss": 0.0, "last_valid_loss": None}
             )
             d["pm10_sum"] += float(r["pm10_ugm3"])
             d["rain_sum"] += float(r["precipitation_mm"])
             d["count"] += 1
             d["last_loss"] = float(r["estimated_soiling_loss"])
+            qflag = r["quality_flag"] if "quality_flag" in r.keys() and r["quality_flag"] else "VALID"
+            if qflag == "VALID":
+                d["last_valid_loss"] = float(r["estimated_soiling_loss"])
 
     intraday = []
     for hour_dt, agg in hourly_buckets.items():
@@ -929,11 +1072,12 @@ def get_site_history(
     daily = []
     for day_date, agg in daily_buckets.items():
         date_str = day_date.strftime("%Y-%m-%d")
+        day_loss = agg["last_valid_loss"] if agg["last_valid_loss"] is not None else agg["last_loss"]
         daily.append(
             {
                 "date": date_str,
                 "label": day_date.strftime("%d %b"),
-                "soiling_pct": round(agg["last_loss"] * 100, 2),
+                "soiling_pct": round(day_loss * 100, 2),
                 "avg_pm10": round(agg["pm10_sum"] / agg["count"], 1),
                 "rain_mm": round(agg["rain_sum"], 1),
                 "was_washed": date_str in wash_dates,

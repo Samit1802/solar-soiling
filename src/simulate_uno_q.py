@@ -341,7 +341,7 @@ class JodhpurDigitalTwin:
         mpp_v = np.clip(DC_BUS_MPP_NOM_V - 5.0 * np.sin(np.pi * (hours - 12.0) / 10.0), *DC_BUS_MPP_RANGE_V)
         return np.where(morning_voc, MORNING_VOC_V, np.where(in_window, np.round(mpp_v, 1), 0.0))
 
-    def simulate_series(self, timestamps: list[datetime]) -> pd.DataFrame:
+    def simulate_series(self, timestamps: list[datetime], inject_anomalies: bool = False) -> pd.DataFrame:
         """Vectorized generation of calibrated clean baseline & Solplanet inverter telemetry."""
         idx = pd.DatetimeIndex([pd.Timestamp(ts).tz_localize("Asia/Kolkata") for ts in timestamps])
         hours = idx.hour.to_numpy(dtype=float) + idx.minute.to_numpy(dtype=float) / 60.0
@@ -399,12 +399,30 @@ class JodhpurDigitalTwin:
         )
         soiling_ratio = 1.0 - soiling_loss
 
-        # Oct 25 Wash Day: array-isolation dip (~5.5 MWh plant total) during cleaning hours (10:00-17:00 IST)
+        # Oct 25 Wash Day: morning generation (~5.5 MWh) followed by afternoon wash-isolation shutdown (12:00-17:00 IST)
         oct25_mask = np.array([ts.date() == WASH_DATE.date() for ts in timestamps])
-        wash_isolation = np.where(oct25_mask & (hours >= 10.0) & (hours <= 17.0), 0.312, 1.0)
+        wash_shutdown = oct25_mask & (hours >= 12.0) & (hours <= 17.0)
+        wash_isolation = np.where(oct25_mask & (np.abs(hours - 12.0) < 0.1), 0.045, np.where(wash_shutdown, 0.0, 1.0))
 
         measured_kw = clean_kw * soiling_ratio * wash_isolation
         dc_bus_v = self._dc_bus_voltage(hours, weather_df["ghi"].to_numpy())
+        dc_bus_v = np.where(wash_shutdown, 0.0, dc_bus_v)
+
+        if inject_anomalies:
+            ts_strs = np.array([ts.isoformat(timespec="seconds") for ts in timestamps])
+            # 1. Nov 11, 2026 (13:05 IST): observed Solplanet midday temporary grid trip (0 kW, 0 V DC)
+            nov11_trip = ts_strs == "2026-11-11T13:05:00"
+            measured_kw = np.where(nov11_trip, 0.0, measured_kw)
+            dc_bus_v = np.where(nov11_trip, 0.0, dc_bus_v)
+
+            # 2. Dec 08, 2026 (13:15 IST): passing winter cloud transient (>25% PR drop, active DC bus)
+            dec08_cloud = ts_strs == "2026-12-08T13:15:00"
+            measured_kw = np.where(dec08_cloud, clean_kw * 0.42, measured_kw)
+
+            # 3. Dec 10, 2026 (11:15 IST): brief inverter curtailment/trip (0 kW, 0 V DC)
+            dec10_trip = ts_strs == "2026-12-10T11:15:00"
+            measured_kw = np.where(dec10_trip, 0.0, measured_kw)
+            dc_bus_v = np.where(dec10_trip, 0.0, dc_bus_v)
 
         return pd.DataFrame(
             {
@@ -542,6 +560,7 @@ def rpc_frame_to_ingest_payload(pkt: RpcWirePacket) -> dict[str, Any]:
         "precipitation_mm": float(f["rain_mm"]),
         "pm10_ugm3": float(f["pms5003"]["pm10_ugm3"]),
         "dust_ugm3": float(f["pms5003"]["dust_ugm3"]),
+        "dc_bus_v": float(f["dc_bus_v"]),
     }
 
 
@@ -583,6 +602,7 @@ def print_rpc_frame_console(pkt: RpcWirePacket, ingest_resp: dict[str, Any] | No
     if ingest_resp is not None:
         print(
             f"  [Debian -> FastAPI] POST /ingest -> status={ingest_resp.get('status')} | "
+            f"quality={ingest_resp.get('quality_flag', 'VALID')} | "
             f"est_soiling_loss={ingest_resp.get('estimated_soiling_loss_pct')}%"
         )
 
@@ -622,6 +642,17 @@ def run_backfill_since_wash(ingest_url: str) -> None:
         timestamps.append(cur)
         cur += timedelta(hours=1)
 
+    # Inject real field anomalies (Nov 11 13:05 grid trip + Dec 8 cloud transient + Dec 10 curtailment trip)
+    anomaly_timestamps = [
+        datetime(2026, 11, 11, 13, 5, 0),
+        datetime(2026, 12, 8, 13, 15, 0),
+        datetime(2026, 12, 10, 11, 15, 0),
+    ]
+    for ats in anomaly_timestamps:
+        if WASH_DATE <= ats <= end_ts and ats not in timestamps:
+            timestamps.append(ats)
+    timestamps.sort()
+
     print(f"=== Arduino Uno Q 48-Day Backfill ({WASH_DATE.isoformat()} -> {end_ts.isoformat()}) ===")
     print(f"Plant: {PLANT_NAME} ({SITE_ID}) | Target: {ingest_url}")
 
@@ -630,10 +661,10 @@ def run_backfill_since_wash(ingest_url: str) -> None:
         session.trust_env = False
 
     clear_existing_site_rows(session, ingest_url)
-    print(f"Generating {len(timestamps):,} hourly packets via pvlib + HIL sensor models...")
+    print(f"Generating {len(timestamps):,} packets via pvlib + HIL sensor models (including field anomalies)...")
 
     twin = JodhpurDigitalTwin()
-    df = twin.simulate_series(timestamps)
+    df = twin.simulate_series(timestamps, inject_anomalies=True)
     node = STM32U5SensorNode(twin)
     bridge = ArduinoRouterBridge()
 
@@ -642,6 +673,9 @@ def run_backfill_since_wash(ingest_url: str) -> None:
         "2026-10-25T18:00:00",
         "2026-10-28T12:00:00",
         "2026-11-11T12:00:00",
+        "2026-11-11T13:05:00",
+        "2026-12-08T13:15:00",
+        "2026-12-10T11:15:00",
         "2026-12-12T12:00:00",
         "2026-12-12T15:00:00",
     }
