@@ -248,6 +248,11 @@ export default function App() {
                   Solplanet ASW350K-HT
                 </span>
               )}
+              {data?.status.clean_baseline_pr != null && (
+                <span className="hardware">
+                  Baseline PR {(data.status.clean_baseline_pr * 100).toFixed(1)}%
+                </span>
+              )}
               {last && (
                 <span>
                   <Clock3 />

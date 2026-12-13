@@ -425,11 +425,14 @@ class JodhpurDigitalTwin:
             measured_kw = np.where(dec10_trip, 0.0, measured_kw)
             dc_bus_v = np.where(dec10_trip, 0.0, dc_bus_v)
 
+        # Raw un-derated pvlib potential (clean_baseline_pr=0.86 captures ~14% DC/wiring/aging derating)
+        un_derated_clean_kw = clean_kw / 0.86
+
         return pd.DataFrame(
             {
                 "timestamp": [ts.isoformat(timespec="seconds") for ts in timestamps],
                 "ghi": np.round(np.where(in_mppt_window, weather_df["ghi"].to_numpy(), 0.0), 2),
-                "expected_clean_kw_3mw": np.round(clean_kw, 2),
+                "expected_clean_kw_3mw": np.round(un_derated_clean_kw, 2),
                 "measured_power_kw_3mw": np.round(measured_kw, 2),
                 "per_inverter_kw": np.round(measured_kw / INVERTER_COUNT, 2),
                 "dc_bus_v": dc_bus_v,

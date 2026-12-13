@@ -10,6 +10,7 @@ import {
   Pencil,
   CalendarDays,
   X,
+  Zap,
 } from "lucide-react";
 import { fmt, money, day, auditRows, exportAudit } from "./economics";
 import { Details } from "./Charts";
@@ -84,10 +85,42 @@ export function Recommendation({
   const [message, setMessage] = useState({});
   const [pending, setPending] = useState(false);
   const [copy, setCopy] = useState("Copy message");
+  const [kwhInput, setKwhInput] = useState("");
+  const [kwhNote, setKwhNote] = useState(null);
   function show(next) {
     setMessage(next);
     setCopy("Copy message");
     dialog.current.showModal();
+  }
+  async function submitManualKwh(e) {
+    e.preventDefault();
+    const val = Number(kwhInput);
+    if (!Number.isFinite(val) || val < 0) return;
+    if (demo) {
+      show({
+        title: "Demo telemetry",
+        text: "No kWh logged. Connect FastAPI to log today's generation.",
+      });
+      return;
+    }
+    setPending(true);
+    setKwhNote(null);
+    try {
+      const res = await request(`/api/plants/${encodeURIComponent(site)}/manual-kwh`, {
+        actual_kwh: val,
+        system_scale: profile.scale,
+      });
+      setKwhNote({
+        ok: true,
+        text: `${fmt(val)} kWh logged → ${fmt(res.soiling_loss_pct, 2)}% loss (Baseline PR ${(res.clean_baseline_pr * 100).toFixed(1)}%)`,
+      });
+      setKwhInput("");
+      void refresh();
+    } catch {
+      setKwhNote({ ok: false, text: "Failed to log today's kWh. Check FastAPI." });
+    } finally {
+      setPending(false);
+    }
   }
   async function submit(wash) {
     const preview = `${demo ? "Demo · " : ""}SolarClean AI · ${site}\nSoiling loss: ${status.current_soiling_pct}%\n${plan.date ? "Wash on " + day(plan.date, true) : "Hold wash"} · Savings: ${money(plan.savings)}\nWash cost ${money(cost)} · Tariff ${money(tariff, 2)}/kWh`;
@@ -109,10 +142,9 @@ export function Recommendation({
     setPending(true);
     try {
       const result = await request(
-        wash ? "/events/cleaned" : "/alerts/send",
+        wash ? `/api/plants/${encodeURIComponent(site)}/wash` : "/alerts/send",
         wash
           ? {
-              site_id: site,
               notes: "Marked washed via SolarClean AI Dashboard",
             }
           : {
@@ -124,9 +156,10 @@ export function Recommendation({
             },
       );
       if (wash) {
+        setKwhNote(null);
         show({
           title: "Wash recorded",
-          text: `${site} · ${result.cleaned_at}. Soiling reset to 0.2%.`,
+          text: `${site} · ${result.cleaned_at}. Soiling reset to 0.0%; baseline PR (${(result.clean_baseline_pr * 100).toFixed(1)}%) will auto-recalibrate on next clean reading.`,
         });
         void refresh();
       } else
@@ -200,36 +233,63 @@ export function Recommendation({
         </div>
       )}
       <Outlook plan={plan} cost={valid ? cost : profile.cost} />
-      <div className="actions grid grid-cols-2 gap-2">
+      <div className="actions grid grid-cols-1 sm:grid-cols-[auto_1fr] gap-2 items-center">
         <button
           className="primary"
           disabled={busy || pending}
           onClick={() =>
             show({
-              title: "Mark array washed?",
-              text: `Record a completed wash for ${site} and reset soiling to 0.2%?`,
+              title: "Log wash?",
+              text: `Reset days since wash to 0 and soiling to 0.0% for ${site}? Clean baseline PR will auto-recalibrate on the next clean daytime entry.`,
               wash: true,
             })
           }
         >
           <Droplets />
-          Mark Array Washed
+          Log Wash
         </button>
-        <button
-          className="whatsapp"
-          disabled={busy || pending || !valid}
-          onClick={() =>
-            show({
-              title: "Send WhatsApp alert?",
-              text: `${site} · ${changed ? "What-if values" : "Plant defaults"}: ${money(cost)} per wash, ${money(tariff, 2)}/kWh.`,
-              alert: true,
-            })
-          }
-        >
-          <MessageCircle />
-          Send WhatsApp alert
-        </button>
+        <form className="quick-kwh flex items-center gap-1.5" onSubmit={submitManualKwh}>
+          <label className="quick-kwh-box edit" title="Quick Log Today's kWh">
+            <Zap />
+            <input
+              type="number"
+              min="0"
+              step="any"
+              placeholder="Today's kWh"
+              aria-label="Quick Log Today's kWh"
+              value={kwhInput}
+              onChange={(e) => setKwhInput(e.target.value)}
+            />
+            <span className="quick-kwh-unit">kWh</span>
+          </label>
+          <button
+            type="submit"
+            className="quick-kwh-btn"
+            disabled={busy || pending || kwhInput === "" || Number(kwhInput) < 0}
+          >
+            Log kWh
+          </button>
+        </form>
       </div>
+      {kwhNote && (
+        <div className={"quick-kwh-note " + (kwhNote.ok ? "green" : "red")}>
+          {kwhNote.text}
+        </div>
+      )}
+      <button
+        className="whatsapp w-full mt-2"
+        disabled={busy || pending || !valid}
+        onClick={() =>
+          show({
+            title: "Send WhatsApp alert?",
+            text: `${site} · ${changed ? "What-if values" : "Plant defaults"}: ${money(cost)} per wash, ${money(tariff, 2)}/kWh.`,
+            alert: true,
+          })
+        }
+      >
+        <MessageCircle />
+        Send WhatsApp alert
+      </button>
       <dialog
         ref={dialog}
         aria-labelledby="confirmation"

@@ -71,6 +71,7 @@ SITE_CALIBRATIONS = {
         "system_scale": 600.0,  # Matches frontend 3 MW Utility profile scale (600x 5 kW base)
         "wash_cost_per_unit_inr": 25.0,  # ₹25 per 5 kW unit -> 600 x ₹25 = ₹15,000 total
         "wash_cost_inr": 15000.0,
+        "clean_baseline_pr": 0.86,  # ~14% DC/wiring/aging derating baseline
         "winter_clean_peak_kw": 2120.0,
         "winter_clean_base_kw": round(2120.0 / 600.0, 4),  # 3.5333 kW on 5 kW base unit
         "winter_ghi_ref_wm2": 680.0,
@@ -133,6 +134,39 @@ def init_db():
         """
     )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_clean_site_ts ON cleaning_events(site_id, cleaned_at)")
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS plants (
+            plant_id TEXT PRIMARY KEY,
+            site_name TEXT NOT NULL,
+            city TEXT NOT NULL,
+            lat REAL NOT NULL,
+            lon REAL NOT NULL,
+            tilt_deg REAL NOT NULL DEFAULT 25.0,
+            ac_capacity_kw REAL NOT NULL DEFAULT 5.0,
+            system_scale REAL NOT NULL DEFAULT 1.0,
+            wash_cost_inr REAL NOT NULL DEFAULT 500.0,
+            clean_baseline_pr REAL NOT NULL DEFAULT 0.86,
+            days_since_last_wash INTEGER NOT NULL DEFAULT 0,
+            current_soiling_loss_pct REAL NOT NULL DEFAULT 0.0,
+            recalibrate_on_next_clean INTEGER NOT NULL DEFAULT 0,
+            last_wash_at TEXT,
+            updated_at TEXT
+        )
+        """
+    )
+    for col_sql in (
+        "ALTER TABLE plants ADD COLUMN clean_baseline_pr REAL NOT NULL DEFAULT 0.86",
+        "ALTER TABLE plants ADD COLUMN days_since_last_wash INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE plants ADD COLUMN current_soiling_loss_pct REAL NOT NULL DEFAULT 0.0",
+        "ALTER TABLE plants ADD COLUMN recalibrate_on_next_clean INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE plants ADD COLUMN last_wash_at TEXT",
+        "ALTER TABLE plants ADD COLUMN updated_at TEXT",
+    ):
+        try:
+            conn.execute(col_sql)
+        except sqlite3.OperationalError:
+            pass
 
     for sid, cfg in SITE_CALIBRATIONS.items():
         if cfg.get("wash_cost_inr") is not None:
@@ -162,6 +196,48 @@ def init_db():
                     "INSERT INTO cleaning_events (site_id, cleaned_at, notes) VALUES (?, ?, ?)",
                     (sid, cfg["initial_wash_at"], cfg["initial_wash_notes"]),
                 )
+
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO plants (
+                plant_id, site_name, city, lat, lon, tilt_deg,
+                ac_capacity_kw, system_scale, wash_cost_inr, clean_baseline_pr,
+                last_wash_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                sid,
+                cfg["site_name"],
+                cfg["city"],
+                cfg["lat"],
+                cfg["lon"],
+                cfg["tilt_deg"],
+                cfg["ac_capacity_kw"],
+                cfg["system_scale"],
+                cfg["wash_cost_inr"],
+                cfg.get("clean_baseline_pr", 0.86),
+                cfg.get("initial_wash_at"),
+            ),
+        )
+
+    # Seed any other existing telemetry sites into plants table safely
+    existing_sites = conn.execute("SELECT DISTINCT site_id, city FROM telemetry").fetchall()
+    for s in existing_sites:
+        sid = s["site_id"]
+        if sid in SITE_CALIBRATIONS:
+            continue
+        city = str(s["city"]).lower()
+        lat, lon = CITY_COORDS.get(city, (26.2389, 73.0243))
+        tilt = CITY_TILTS.get(city, 25.0)
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO plants (
+                plant_id, site_name, city, lat, lon, tilt_deg,
+                ac_capacity_kw, system_scale, wash_cost_inr, clean_baseline_pr
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (sid, sid, city, lat, lon, tilt, 5.0, 1.0, 500.0, 1.0),
+        )
 
     conn.commit()
     conn.close()
@@ -273,7 +349,58 @@ class AlertRequest(BaseModel):
 # ==========================================
 # 5. CORE HELPERS (HYGIENE, ESTIMATOR, FORECASTER, OPTIMIZER)
 # ==========================================
-ANOMALY_QUALITY_FLAGS = ("GRID_TRIP_OR_CURTAILMENT", "CLOUD_TRANSIENT")
+ANOMALY_QUALITY_FLAGS = ("GRID_TRIP_OR_CURTAILMENT", "CLOUD_TRANSIENT", "INVERTER_FAULT")
+
+
+def _get_or_create_plant(conn, site_id: str, city: str = "jodhpur"):
+    row = conn.execute("SELECT * FROM plants WHERE plant_id = ?", (site_id,)).fetchone()
+    if row:
+        return row
+    cfg = SITE_CALIBRATIONS.get(site_id)
+    if cfg:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO plants (
+                plant_id, site_name, city, lat, lon, tilt_deg,
+                ac_capacity_kw, system_scale, wash_cost_inr, clean_baseline_pr,
+                last_wash_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                site_id,
+                cfg["site_name"],
+                cfg["city"],
+                cfg["lat"],
+                cfg["lon"],
+                cfg["tilt_deg"],
+                cfg["ac_capacity_kw"],
+                cfg["system_scale"],
+                cfg["wash_cost_inr"],
+                cfg.get("clean_baseline_pr", 0.86),
+                cfg.get("initial_wash_at"),
+            ),
+        )
+    else:
+        c = city.lower()
+        lat, lon = CITY_COORDS.get(c, (26.2389, 73.0243))
+        tilt = CITY_TILTS.get(c, 25.0)
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO plants (
+                plant_id, site_name, city, lat, lon, tilt_deg,
+                ac_capacity_kw, system_scale, wash_cost_inr, clean_baseline_pr
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (site_id, site_id, c, lat, lon, tilt, 5.0, 1.0, 500.0, 0.86),
+        )
+    conn.commit()
+    return conn.execute("SELECT * FROM plants WHERE plant_id = ?", (site_id,)).fetchone()
+
+
+def compute_soiling_loss_pct(observed_ratio: float, clean_baseline_pr: float) -> float:
+    """Computes actual soiling loss (%) relative to the plant's calibrated clean_baseline_pr."""
+    pr = max(0.01, float(clean_baseline_pr or 0.86))
+    return round(float(np.clip(max(0.0, (1.0 - (observed_ratio / pr)) * 100.0), 0.0, 50.0)), 2)
 
 
 def _get_last_wash_ts(conn, site_id: str, up_to_ts: str) -> Optional[str]:
@@ -295,6 +422,7 @@ def classify_telemetry_quality(conn, site_id: str, packet: TelemetryPacket) -> s
       - NIGHT_IDLE: ghi < 150 W/m²
       - GRID_TRIP_OR_CURTAILMENT: ghi >= 150 AND (measured_kw < 0.15 * expected_clean_kw OR dc_bus_v < 850 V)
       - CLOUD_TRANSIENT: ghi >= 150 AND PR drops > 25% below rolling median of last 3 VALID daytime readings
+      - INVERTER_FAULT: sudden single-day soiling jump > 12% without a dust spike (probable string/inverter fault)
       - VALID: normal daytime readings suitable for soiling estimation
     """
     if packet.measured_ghi < 150.0:
@@ -306,11 +434,15 @@ def classify_telemetry_quality(conn, site_id: str, packet: TelemetryPacket) -> s
         return "GRID_TRIP_OR_CURTAILMENT"
 
     if packet.expected_clean_kw > 0.0:
+        plant = _get_or_create_plant(conn, site_id, packet.city)
+        clean_baseline_pr = float(plant["clean_baseline_pr"] or 0.86)
+        recalibrate_pending = int(plant["recalibrate_on_next_clean"] or 0) == 1
         last_wash_ts = _get_last_wash_ts(conn, site_id, packet.timestamp)
+
         if last_wash_ts:
             recent_valid = conn.execute(
                 """
-                SELECT measured_power_kw, expected_clean_kw
+                SELECT measured_power_kw, expected_clean_kw, estimated_soiling_loss
                 FROM telemetry
                 WHERE site_id = ? AND quality_flag = 'VALID'
                   AND measured_ghi >= 150.0 AND expected_clean_kw > 0.0
@@ -323,7 +455,7 @@ def classify_telemetry_quality(conn, site_id: str, packet: TelemetryPacket) -> s
         else:
             recent_valid = conn.execute(
                 """
-                SELECT measured_power_kw, expected_clean_kw
+                SELECT measured_power_kw, expected_clean_kw, estimated_soiling_loss
                 FROM telemetry
                 WHERE site_id = ? AND quality_flag = 'VALID'
                   AND measured_ghi >= 150.0 AND expected_clean_kw > 0.0
@@ -342,11 +474,41 @@ def classify_telemetry_quality(conn, site_id: str, packet: TelemetryPacket) -> s
             if median_pr > 0.0 and current_pr < median_pr * 0.75:
                 return "CLOUD_TRANSIENT"
 
+            if not recalibrate_pending:
+                prev_soiling_pct = float(recent_valid[0]["estimated_soiling_loss"]) * 100.0
+                cand_soiling_pct = compute_soiling_loss_pct(current_pr, clean_baseline_pr)
+                no_dust_spike = packet.pm10_ugm3 < 150.0 and packet.dust_ugm3 < 75.0
+                if (cand_soiling_pct - prev_soiling_pct) > 12.0 and no_dust_spike:
+                    return "INVERTER_FAULT"
+
     return "VALID"
 
 
 def estimate_current_soiling(conn, site_id: str, packet: TelemetryPacket, quality_flag: str = "VALID") -> float:
+    plant = _get_or_create_plant(conn, site_id, packet.city)
+    clean_baseline_pr = float(plant["clean_baseline_pr"] or 0.86)
+    recalibrate_pending = int(plant["recalibrate_on_next_clean"] or 0) == 1
     last_wash_ts = _get_last_wash_ts(conn, site_id, packet.timestamp)
+
+    # Automatic post-wash baseline recalibration on the first clean daytime telemetry entry
+    if (
+        recalibrate_pending
+        and quality_flag == "VALID"
+        and packet.expected_clean_kw >= 1.5
+        and packet.measured_ghi >= 350.0
+    ):
+        observed_ratio = packet.measured_power_kw / packet.expected_clean_kw
+        recalibrated_pr = round(float(np.clip(observed_ratio, 0.65, 1.05)), 4)
+        conn.execute(
+            """
+            UPDATE plants
+            SET clean_baseline_pr = ?, recalibrate_on_next_clean = 0,
+                current_soiling_loss_pct = 0.0, updated_at = ?
+            WHERE plant_id = ?
+            """,
+            (recalibrated_pr, packet.timestamp, site_id),
+        )
+        return 0.0
 
     if last_wash_ts:
         rows = conn.execute(
@@ -373,7 +535,7 @@ def estimate_current_soiling(conn, site_id: str, packet: TelemetryPacket, qualit
 
     recent_rain = sum(r["precipitation_mm"] for r in rows[:24]) + packet.precipitation_mm
     if recent_rain >= 5.0 and packet.precipitation_mm > 0.2:
-        return 0.002
+        return 0.0
 
     if quality_flag == "VALID":
         valid_ratios = []
@@ -388,10 +550,11 @@ def estimate_current_soiling(conn, site_id: str, packet: TelemetryPacket, qualit
                 break
 
         if valid_ratios:
-            median_sr = float(np.clip(np.median(valid_ratios), 0.65, 1.0))
-            return round(1.0 - median_sr, 4)
+            median_ratio = float(np.median(valid_ratios))
+            loss_pct = compute_soiling_loss_pct(median_ratio, clean_baseline_pr)
+            return round(loss_pct / 100.0, 4)
 
-    # Non-VALID packet (NIGHT_IDLE, GRID_TRIP_OR_CURTAILMENT, CLOUD_TRANSIENT) or low-sun fallback:
+    # Non-VALID packet (NIGHT_IDLE, GRID_TRIP_OR_CURTAILMENT, CLOUD_TRANSIENT, INVERTER_FAULT):
     # hold the last VALID estimated soiling loss since the latest wash
     if last_wash_ts:
         prev_valid = conn.execute(
@@ -414,7 +577,7 @@ def estimate_current_soiling(conn, site_id: str, packet: TelemetryPacket, qualit
     if prev_valid:
         return float(prev_valid["estimated_soiling_loss"])
 
-    return 0.002
+    return 0.0
 
 
 def scale_to_wash_cost_inr(system_scale: float, site_id: Optional[str] = None) -> float:
@@ -476,11 +639,13 @@ def _compute_site_status(site_id: str, tariff_inr_per_kwh: float = 6.5, system_s
         SELECT COUNT(*) AS cnt
         FROM telemetry
         WHERE site_id = ?
-          AND quality_flag IN ('GRID_TRIP_OR_CURTAILMENT', 'CLOUD_TRANSIENT')
+          AND quality_flag IN ('GRID_TRIP_OR_CURTAILMENT', 'CLOUD_TRANSIENT', 'INVERTER_FAULT')
           AND timestamp >= ? AND timestamp <= ?
         """,
         (site_id, cutoff_30d_str, latest["timestamp"]),
     ).fetchone()
+    plant = _get_or_create_plant(conn, site_id, latest["city"])
+    days_since_wash = _days_since_last_wash(conn, site_id, latest["timestamp"])
     conn.close()
 
     # Bucket VALID rows by hour so sub-hourly live readings do not inflate 24h energy sums
@@ -492,7 +657,8 @@ def _compute_site_status(site_id: str, tariff_inr_per_kwh: float = 6.5, system_s
         b["meas_sum"] += float(r["measured_power_kw"])
         b["cnt"] += 1
 
-    raw_clean_24h_kwh = sum(b["clean_sum"] / b["cnt"] for b in hourly_valid.values())
+    clean_baseline_pr = float(plant["clean_baseline_pr"] or 0.86)
+    raw_clean_24h_kwh = sum(b["clean_sum"] / b["cnt"] for b in hourly_valid.values()) * clean_baseline_pr
     meas_24h_kwh = sum(b["meas_sum"] / b["cnt"] for b in hourly_valid.values())
     daily_clean_kwh = (
         raw_clean_24h_kwh * system_scale
@@ -500,9 +666,13 @@ def _compute_site_status(site_id: str, tariff_inr_per_kwh: float = 6.5, system_s
         else 5.0 * system_scale * 5.5
     )
 
-    current_soiling_loss = float(
-        latest_valid["estimated_soiling_loss"] if latest_valid else latest["estimated_soiling_loss"]
-    )
+    recalibrate_pending = int(plant["recalibrate_on_next_clean"] or 0) == 1
+    if recalibrate_pending or (plant["updated_at"] and str(plant["updated_at"]) >= str(latest["timestamp"])):
+        current_soiling_loss = float(plant["current_soiling_loss_pct"]) / 100.0
+    else:
+        current_soiling_loss = float(
+            latest_valid["estimated_soiling_loss"] if latest_valid else latest["estimated_soiling_loss"]
+        )
     daily_energy_loss_kwh = round(daily_clean_kwh * current_soiling_loss, 2)
     daily_revenue_loss_inr = round(daily_energy_loss_kwh * tariff_inr_per_kwh, 2)
     soiling_pct = round(current_soiling_loss * 100, 2)
@@ -515,6 +685,9 @@ def _compute_site_status(site_id: str, tariff_inr_per_kwh: float = 6.5, system_s
         "last_updated": latest["timestamp"],
         "quality_flag": quality_flag,
         "filtered_anomalies_count": filtered_anomalies_count,
+        "clean_baseline_pr": round(float(plant["clean_baseline_pr"] or 0.86), 4),
+        "days_since_last_wash": int(plant["days_since_last_wash"]) if recalibrate_pending else days_since_wash,
+        "recalibrate_on_next_clean": recalibrate_pending,
         "latest_measured_power_kw": round(float(latest["measured_power_kw"]) * system_scale, 2),
         "latest_expected_clean_kw": round(float(latest["expected_clean_kw"]) * system_scale, 2),
         "current_soiling_pct": soiling_pct,
@@ -700,18 +873,25 @@ def _generate_14d_projection(site_id: str, horizon_days: int = 14, system_scale:
         """,
         (site_id,),
     ).fetchone()
+    plant = _get_or_create_plant(conn, site_id, latest["city"])
     days_since_wash = _days_since_last_wash(conn, site_id, latest["timestamp"])
     conn.close()
 
     site_cfg = SITE_CALIBRATIONS.get(site_id)
     city = latest["city"]
     current_ts = pd.to_datetime(latest["timestamp"])
-    # Hold last VALID soiling percentage if latest reading is flagged or night idle
-    current_loss = float(
-        latest_valid["estimated_soiling_loss"]
-        if (latest_qflag != "VALID" and latest_valid)
-        else latest["estimated_soiling_loss"]
-    )
+    recalibrate_pending = int(plant["recalibrate_on_next_clean"] or 0) == 1
+    if recalibrate_pending or (plant["updated_at"] and str(plant["updated_at"]) >= str(latest["timestamp"])):
+        current_loss = float(plant["current_soiling_loss_pct"]) / 100.0
+        if recalibrate_pending:
+            days_since_wash = 0
+    else:
+        # Hold last VALID soiling percentage if latest reading is flagged or night idle
+        current_loss = float(
+            latest_valid["estimated_soiling_loss"]
+            if (latest_qflag != "VALID" and latest_valid)
+            else latest["estimated_soiling_loss"]
+        )
     tilt = site_cfg["tilt_deg"] if site_cfg else CITY_TILTS.get(city, 23.0)
     tilt_factor = np.cos(np.deg2rad(tilt))
     live_pm10 = float(latest["pm10_ugm3"])
@@ -979,7 +1159,17 @@ def ingest_telemetry(packet: TelemetryPacket):
             wash_cost_inr,
         ),
     )
+    days_since_wash = _days_since_last_wash(conn, packet.site_id, packet.timestamp)
+    conn.execute(
+        """
+        UPDATE plants
+        SET current_soiling_loss_pct = ?, days_since_last_wash = ?, updated_at = ?
+        WHERE plant_id = ?
+        """,
+        (round(est_loss * 100.0, 2), days_since_wash, packet.timestamp, packet.site_id),
+    )
     conn.commit()
+    plant = conn.execute("SELECT clean_baseline_pr FROM plants WHERE plant_id = ?", (packet.site_id,)).fetchone()
     conn.close()
 
     return {
@@ -987,6 +1177,7 @@ def ingest_telemetry(packet: TelemetryPacket):
         "site_id": packet.site_id,
         "timestamp": packet.timestamp,
         "quality_flag": quality_flag,
+        "clean_baseline_pr": float(plant["clean_baseline_pr"]) if plant else 0.86,
         "estimated_soiling_loss_pct": round(est_loss * 100, 2),
     }
 
@@ -1274,10 +1465,15 @@ def get_site_history(
             if qflag == "VALID":
                 d["last_valid_loss"] = float(r["estimated_soiling_loss"])
 
+    conn_p = get_db_conn()
+    plant = _get_or_create_plant(conn_p, site_id)
+    conn_p.close()
+    clean_baseline_pr = float(plant["clean_baseline_pr"] or 0.86)
+
     intraday = []
     for hour_dt, agg in hourly_buckets.items():
         cnt = agg["count"]
-        clean_kw = round((agg["clean_sum"] / cnt) * system_scale, 2)
+        clean_kw = round((agg["clean_sum"] / cnt) * system_scale * clean_baseline_pr, 2)
         actual_kw = round((agg["actual_sum"] / cnt) * system_scale, 2)
         lost_kw = round(max(0.0, clean_kw - actual_kw), 2)
         intraday.append(
@@ -1304,6 +1500,12 @@ def get_site_history(
                 "was_washed": date_str in wash_dates,
             }
         )
+
+    if daily and (
+        int(plant["recalibrate_on_next_clean"] or 0) == 1
+        or (plant["updated_at"] and str(plant["updated_at"]) >= str(latest_row["timestamp"]))
+    ):
+        daily[-1]["soiling_pct"] = round(float(plant["current_soiling_loss_pct"]), 2)
 
     cleaning_events = [
         {
@@ -1342,39 +1544,281 @@ class CleanEventRequest(BaseModel):
     notes: Optional[str] = Field("Manual O&M wash completed", example="Robotic dry brush + water rinse")
 
 
-@app.post("/events/cleaned")
-def log_array_cleaned(req: CleanEventRequest):
+class WashRequest(BaseModel):
+    cleaned_at: Optional[str] = Field(None, description="ISO timestamp; defaults to current time")
+    notes: Optional[str] = Field("Manual O&M wash completed", example="Field array wash completed")
+
+
+class ManualKwhRequest(BaseModel):
+    actual_kwh: float = Field(..., ge=0.0, description="Today's actual inverter generation in kWh")
+    date: Optional[str] = Field(None, description="Optional YYYY-MM-DD; defaults to today")
+    system_scale: Optional[float] = Field(None, gt=0, description="Optional scale override; defaults to plant scale")
+
+
+def _compute_today_pvlib_clean_kwh(plant_row, target_date_str: str, resolved_scale: float) -> tuple[float, str]:
     """
-    Logs a manual O&M wash event for a site, resetting its current soiling loss
-    to 0.2% and ignoring pre-wash telemetry in subsequent rolling averages.
+    Computes un-derated pvlib + Open-Meteo expected clean daily kWh for target_date_str
+    at the requested system_scale (where 1.0 = 5 kW base, 600.0 = 3 MW plant).
+    Falls back to pvlib clear-sky if Open-Meteo is unreachable.
     """
+    from pvlib.location import Location
+    from pvlib.modelchain import ModelChain
+    from pvlib.pvsystem import Array, FixedMount, PVSystem
+    from pvlib.temperature import TEMPERATURE_MODEL_PARAMETERS
+
+    lat = float(plant_row["lat"])
+    lon = float(plant_row["lon"])
+    tilt = float(plant_row["tilt_deg"])
+    loc = Location(latitude=lat, longitude=lon, tz="Asia/Kolkata", altitude=231.0)
+    weather_source = "open_meteo_pvlib"
+
+    df_w = None
+    try:
+        url = (
+            f"https://api.open-meteo.com/v1/forecast"
+            f"?latitude={lat}&longitude={lon}&past_days=3&forecast_days=2"
+            f"&hourly=shortwave_radiation,direct_normal_irradiance,diffuse_radiation,temperature_2m,wind_speed_10m"
+            f"&wind_speed_unit=kmh&timezone=Asia%2FKolkata"
+        )
+        hourly = requests.get(url, timeout=8).json()["hourly"]
+        df_all = pd.DataFrame(hourly)
+        df_all["time"] = pd.to_datetime(df_all["time"])
+        df_all = df_all.set_index("time")
+        df_day = df_all[df_all.index.strftime("%Y-%m-%d") == target_date_str].copy()
+        if len(df_day) >= 12:
+            df_day.index = df_day.index.tz_localize("Asia/Kolkata")
+            df_w = pd.DataFrame(
+                {
+                    "ghi": df_day["shortwave_radiation"].fillna(0.0),
+                    "dni": df_day["direct_normal_irradiance"].fillna(0.0),
+                    "dhi": df_day["diffuse_radiation"].fillna(0.0),
+                    "temp_air": df_day["temperature_2m"].ffill().bfill().fillna(22.0),
+                    "wind_speed": (df_day["wind_speed_10m"].ffill().bfill().fillna(8.0) / 3.6),
+                },
+                index=df_day.index,
+            )
+    except Exception:
+        df_w = None
+
+    if df_w is None:
+        weather_source = "clearsky_pvlib_fallback"
+        times = pd.date_range(f"{target_date_str} 00:00", f"{target_date_str} 23:00", freq="1h", tz="Asia/Kolkata")
+        cs = loc.get_clearsky(times, model="ineichen", linke_turbidity=2.9)
+        hrs = times.hour.to_numpy(dtype=float)
+        df_w = cs.assign(
+            temp_air=18.0 + 7.5 * np.sin(2.0 * np.pi * (hrs - 8.5) / 24.0),
+            wind_speed=2.2,
+        )
+
+    # Un-derated DC capacity calibrated so clean_baseline_pr=0.86 matches real-world array output
+    base_kw = 5.0 * resolved_scale
+    pdc0 = base_kw * 0.905
+    mount = FixedMount(surface_tilt=tilt, surface_azimuth=173.0)
+    array = Array(
+        mount=mount,
+        module_parameters={"pdc0": pdc0, "gamma_pdc": -0.0038},
+        temperature_model_parameters=TEMPERATURE_MODEL_PARAMETERS["sapm"]["open_rack_glass_glass"],
+    )
+    system = PVSystem(
+        arrays=[array],
+        inverter_parameters={"pdc0": base_kw * 1.05, "eta_inv_nom": 0.986},
+    )
+    mc = ModelChain(system, loc, aoi_model="physical", spectral_model="no_loss")
+    mc.run_model(df_w)
+
+    hrs = df_w.index.hour + df_w.index.minute / 60.0
+    in_window = (hrs >= 6.75) & (hrs <= 17.75)
+    ac_kw = np.where(in_window, np.clip(mc.results.ac.to_numpy(), 0.0, base_kw * 1.05), 0.0)
+    raw_daily_kwh = round(float(np.sum(ac_kw)), 2)
+    return max(1.0, raw_daily_kwh), weather_source
+
+
+def _record_plant_wash(plant_id: str, cleaned_at: Optional[str] = None, notes: Optional[str] = None) -> dict:
     conn = get_db_conn()
     latest = conn.execute(
-        "SELECT id, timestamp FROM telemetry WHERE site_id = ? ORDER BY timestamp DESC LIMIT 1",
-        (req.site_id,),
+        "SELECT id, timestamp, city FROM telemetry WHERE site_id = ? ORDER BY timestamp DESC LIMIT 1",
+        (plant_id,),
     ).fetchone()
-
-    if not latest:
+    plant = conn.execute("SELECT * FROM plants WHERE plant_id = ?", (plant_id,)).fetchone()
+    if not latest and not plant:
         conn.close()
-        raise HTTPException(status_code=404, detail=f"Site '{req.site_id}' not found.")
+        raise HTTPException(status_code=404, detail=f"Plant '{plant_id}' not found.")
 
-    wash_ts = req.cleaned_at or latest["timestamp"]
+    if not plant:
+        plant = _get_or_create_plant(conn, plant_id, latest["city"] if latest else "jodhpur")
+
+    now_iso = datetime.now().isoformat(timespec="seconds")
+    wash_ts = cleaned_at or (latest["timestamp"] if latest else now_iso)
+    wash_notes = notes or "Manual O&M wash completed"
 
     conn.execute(
         "INSERT INTO cleaning_events (site_id, cleaned_at, notes) VALUES (?, ?, ?)",
-        (req.site_id, wash_ts, req.notes),
+        (plant_id, wash_ts, wash_notes),
     )
+    if latest:
+        conn.execute(
+            "UPDATE telemetry SET estimated_soiling_loss = 0.0 WHERE id = ?",
+            (latest["id"],),
+        )
     conn.execute(
-        "UPDATE telemetry SET estimated_soiling_loss = 0.002 WHERE id = ?",
-        (latest["id"],),
+        """
+        UPDATE plants
+        SET days_since_last_wash = 0,
+            current_soiling_loss_pct = 0.0,
+            recalibrate_on_next_clean = 1,
+            last_wash_at = ?,
+            updated_at = ?
+        WHERE plant_id = ?
+        """,
+        (wash_ts, max(now_iso, latest["timestamp"]) if latest else now_iso, plant_id),
     )
     conn.commit()
+    updated_plant = conn.execute("SELECT * FROM plants WHERE plant_id = ?", (plant_id,)).fetchone()
     conn.close()
 
     return {
         "status": "cleaned_logged",
-        "site_id": req.site_id,
+        "plant_id": plant_id,
+        "site_id": plant_id,
         "cleaned_at": wash_ts,
-        "new_soiling_pct": 0.2,
-        "notes": req.notes,
+        "days_since_last_wash": 0,
+        "current_soiling_loss_pct": 0.0,
+        "new_soiling_pct": 0.0,
+        "clean_baseline_pr": round(float(updated_plant["clean_baseline_pr"]), 4),
+        "recalibrate_on_next_clean": True,
+        "notes": wash_notes,
     }
+
+
+@app.get("/api/plants/{plant_id}")
+def get_plant_profile(plant_id: str):
+    conn = get_db_conn()
+    plant = conn.execute("SELECT * FROM plants WHERE plant_id = ?", (plant_id,)).fetchone()
+    conn.close()
+    if not plant:
+        raise HTTPException(status_code=404, detail=f"Plant '{plant_id}' not found.")
+    return dict(plant)
+
+
+@app.post("/api/plants/{plant_id}/wash")
+def log_plant_wash(plant_id: str, req: Optional[WashRequest] = None):
+    """
+    Logs a manual wash for plant_id, resetting days_since_last_wash=0,
+    current_soiling_loss_pct=0.0, and arming clean_baseline_pr recalibration
+    on the next clean daytime telemetry entry.
+    """
+    return _record_plant_wash(
+        plant_id=plant_id,
+        cleaned_at=req.cleaned_at if req else None,
+        notes=req.notes if req else "Manual O&M wash completed",
+    )
+
+
+@app.post("/api/plants/{plant_id}/manual-kwh")
+def log_manual_daily_kwh(plant_id: str, req: ManualKwhRequest):
+    """
+    Zero-CSV daily energy logger: accepts today's actual inverter kWh, compares against
+    today's pvlib + Open-Meteo clean daily kWh scaled by clean_baseline_pr, updates
+    live soiling_loss_pct in SQLite, and refreshes the 14-day XGBoost forecast.
+    """
+    conn = get_db_conn()
+    plant = conn.execute("SELECT * FROM plants WHERE plant_id = ?", (plant_id,)).fetchone()
+    latest = conn.execute(
+        "SELECT id, timestamp, city FROM telemetry WHERE site_id = ? ORDER BY timestamp DESC LIMIT 1",
+        (plant_id,),
+    ).fetchone()
+    if not plant and not latest:
+        conn.close()
+        raise HTTPException(status_code=404, detail=f"Plant '{plant_id}' not found.")
+    if not plant:
+        plant = _get_or_create_plant(conn, plant_id, latest["city"])
+
+    resolved_scale = float(req.system_scale or plant["system_scale"] or 1.0)
+    target_date_str = req.date or datetime.now().strftime("%Y-%m-%d")
+    raw_clean_daily_kwh, weather_source = _compute_today_pvlib_clean_kwh(
+        plant, target_date_str=target_date_str, resolved_scale=resolved_scale
+    )
+
+    clean_baseline_pr = float(plant["clean_baseline_pr"] or 0.86)
+    recalibrate_pending = int(plant["recalibrate_on_next_clean"] or 0) == 1
+    observed_ratio = req.actual_kwh / raw_clean_daily_kwh
+
+    if recalibrate_pending and 0.50 <= observed_ratio <= 1.05:
+        clean_baseline_pr = round(float(np.clip(observed_ratio, 0.65, 1.05)), 4)
+        soiling_loss_pct = 0.0
+        recalibrated = True
+        recalibrate_flag = 0
+    else:
+        soiling_loss_pct = compute_soiling_loss_pct(observed_ratio, clean_baseline_pr)
+        recalibrated = False
+        recalibrate_flag = 1 if recalibrate_pending else 0
+
+    calibrated_clean_kwh = round(raw_clean_daily_kwh * clean_baseline_pr, 2)
+    now_iso = datetime.now().isoformat(timespec="seconds")
+    sync_ts = max(now_iso, latest["timestamp"]) if latest else now_iso
+    days_since_wash = _days_since_last_wash(conn, plant_id, sync_ts)
+
+    conn.execute(
+        """
+        UPDATE plants
+        SET clean_baseline_pr = ?,
+            current_soiling_loss_pct = ?,
+            days_since_last_wash = ?,
+            recalibrate_on_next_clean = ?,
+            updated_at = ?
+        WHERE plant_id = ?
+        """,
+        (clean_baseline_pr, soiling_loss_pct, days_since_wash, recalibrate_flag, sync_ts, plant_id),
+    )
+
+    latest_valid = conn.execute(
+        "SELECT id FROM telemetry WHERE site_id = ? AND quality_flag = 'VALID' ORDER BY timestamp DESC LIMIT 1",
+        (plant_id,),
+    ).fetchone()
+    if latest_valid:
+        conn.execute(
+            "UPDATE telemetry SET estimated_soiling_loss = ? WHERE id = ?",
+            (round(soiling_loss_pct / 100.0, 4), latest_valid["id"]),
+        )
+    elif latest:
+        conn.execute(
+            "UPDATE telemetry SET estimated_soiling_loss = ? WHERE id = ?",
+            (round(soiling_loss_pct / 100.0, 4), latest["id"]),
+        )
+
+    conn.commit()
+    conn.close()
+
+    wash_cost = scale_to_wash_cost_inr(resolved_scale, site_id=plant_id)
+    forecast = _generate_14d_projection(site_id=plant_id, horizon_days=14, system_scale=resolved_scale)
+    rec = _compute_recommendation(
+        site_id=plant_id,
+        cleaning_cost_inr=wash_cost,
+        tariff_inr_per_kwh=6.5,
+        system_scale=resolved_scale,
+    )
+
+    return {
+        "status": "manual_kwh_logged",
+        "plant_id": plant_id,
+        "date": target_date_str,
+        "actual_kwh": round(req.actual_kwh, 2),
+        "raw_pvlib_clean_kwh": raw_clean_daily_kwh,
+        "expected_clean_kwh": calibrated_clean_kwh,
+        "observed_ratio": round(observed_ratio, 4),
+        "clean_baseline_pr": clean_baseline_pr,
+        "recalibrated": recalibrated,
+        "soiling_loss_pct": soiling_loss_pct,
+        "days_since_last_wash": days_since_wash,
+        "weather_source": weather_source,
+        "model_source": forecast["model_source"],
+        "recommendation": rec["recommendation"],
+        "estimated_net_savings_inr": rec["estimated_net_savings_inr"],
+        "forecast": forecast,
+    }
+
+
+@app.post("/events/cleaned")
+def log_array_cleaned(req: CleanEventRequest):
+    """Legacy wash endpoint delegating to _record_plant_wash."""
+    return _record_plant_wash(plant_id=req.site_id, cleaned_at=req.cleaned_at, notes=req.notes)

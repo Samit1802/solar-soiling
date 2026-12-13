@@ -85,6 +85,7 @@ export function preview(site, { cost, scale }) {
     },
     status: {
       ...active,
+      clean_baseline_pr: 0.86,
       last_updated,
       last_24h_actual_kwh: intraday.reduce((a, b) => a + b.actual_kw, 0),
       last_24h_lost_kwh: active.daily_revenue_loss_inr / 6.5,
