@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import useSWR from "swr";
 import {
   RefreshCw,
@@ -9,6 +9,8 @@ import {
   Hash,
   Clock3,
   AlertTriangle,
+  SlidersHorizontal,
+  X,
 } from "lucide-react";
 import { utility, profiles, project, hourly, day } from "./economics";
 import { Metrics, Trend } from "./Charts";
@@ -210,9 +212,160 @@ function Dashboard({ data, profile, choose, refresh, busy }) {
     </>
   );
 }
+const CITIES = ["jodhpur", "mumbai", "kolkata", "calicut", "bhopal", "surat", "hamirpur"];
+
+function PlantSetupDialog({ dialogRef, onCreated }) {
+  const [form, setForm] = useState({
+    plant_id: "jodhpur_day1_site",
+    site_name: "Jodhpur Day-1 Plant",
+    city: "jodhpur",
+    profileKey: "commercial",
+    commissioning_year: "2022",
+    clean_baseline_pr: "0.86",
+    last_wash_date: "2026-11-10",
+  });
+  const [pending, setPending] = useState(false);
+  const [errMsg, setErrMsg] = useState("");
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setPending(true);
+    setErrMsg("");
+    try {
+      const prof = profiles[form.profileKey] || profiles.commercial;
+      const res = await request("/api/plants/setup", {
+        plant_id: form.plant_id.trim(),
+        site_name: form.site_name.trim() || form.plant_id.trim(),
+        city: form.city,
+        system_scale: prof.scale,
+        wash_cost_inr: prof.cost,
+        commissioning_year: Number(form.commissioning_year) || 2026,
+        clean_baseline_pr: Number(form.clean_baseline_pr) || 0.86,
+        last_wash_date: form.last_wash_date,
+      });
+      dialogRef.current?.close();
+      onCreated(res.plant_id, form.profileKey);
+    } catch (err) {
+      setErrMsg(err.message || "Plant setup failed. Check inputs & FastAPI.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="setup-dialog"
+      aria-labelledby="setup-dialog-title"
+      onCancel={(e) => {
+        if (pending) e.preventDefault();
+      }}
+    >
+      <div className="flex justify-between items-center gap-3 mb-3">
+        <h2 id="setup-dialog-title">Day-1 Plant Setup &amp; HSU Backfill</h2>
+        <button
+          type="button"
+          disabled={pending}
+          aria-label="Close setup"
+          onClick={() => dialogRef.current?.close()}
+        >
+          <X />
+        </button>
+      </div>
+      <p className="setup-sub">
+        Fetch Open-Meteo PM10, PM2.5 &amp; rain since last wash and run pvlib HSU + XGBoost without CSVs.
+      </p>
+      <form className="setup-form" onSubmit={handleSubmit}>
+        <div className="setup-grid grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label>
+            Plant ID
+            <input
+              required
+              pattern="[a-zA-Z0-9_\-]+"
+              value={form.plant_id}
+              onChange={(e) => setForm({ ...form, plant_id: e.target.value })}
+            />
+          </label>
+          <label>
+            Site Name
+            <input
+              value={form.site_name}
+              onChange={(e) => setForm({ ...form, site_name: e.target.value })}
+            />
+          </label>
+          <label>
+            City
+            <select
+              value={form.city}
+              onChange={(e) => setForm({ ...form, city: e.target.value })}
+            >
+              {CITIES.map((c) => (
+                <option key={c} value={c}>
+                  {c[0].toUpperCase() + c.slice(1)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            System Size
+            <select
+              value={form.profileKey}
+              onChange={(e) => setForm({ ...form, profileKey: e.target.value })}
+            >
+              {Object.entries(profiles).map(([key, p]) => (
+                <option key={key} value={key}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Commissioning Year
+            <input
+              type="number"
+              min="1995"
+              max="2035"
+              required
+              value={form.commissioning_year}
+              onChange={(e) => setForm({ ...form, commissioning_year: e.target.value })}
+            />
+          </label>
+          <label>
+            Base Clean PR
+            <input
+              type="number"
+              min="0.55"
+              max="1.05"
+              step="0.01"
+              required
+              value={form.clean_baseline_pr}
+              onChange={(e) => setForm({ ...form, clean_baseline_pr: e.target.value })}
+            />
+          </label>
+          <label className="sm:col-span-2">
+            Last Wash Date
+            <input
+              type="date"
+              required
+              max="2026-12-31"
+              value={form.last_wash_date}
+              onChange={(e) => setForm({ ...form, last_wash_date: e.target.value })}
+            />
+          </label>
+        </div>
+        {errMsg && <div className="quick-kwh-note red">{errMsg}</div>}
+        <button type="submit" className="primary w-full mt-4" disabled={pending}>
+          {pending ? "Fetching Open-Meteo + Running HSU…" : "Initialize & Run Day-1 HSU Estimate"}
+        </button>
+      </form>
+    </dialog>
+  );
+}
+
 export default function App() {
   const [selectedSite, setSelectedSite] = useState(utility);
   const [systemProfile, setSystemProfile] = useState("utility");
+  const setupDialog = useRef(null);
   const profile = profiles[systemProfile];
   const { data, error, isValidating, mutate } = useSWR(
     [selectedSite, systemProfile],
@@ -221,6 +374,10 @@ export default function App() {
   );
   const site = data?.site ?? selectedSite;
   const last = data?.status.last_updated;
+  const siteTitle =
+    site === utility
+      ? "3MW real site — 3 MW Utility Plant, Jodhpur"
+      : `${data?.status?.site_name && data.status.site_name !== site ? data.status.site_name : site} — ${profile.label}, ${data?.status.city ?? ""}`;
   return (
     <>
       <Header
@@ -232,11 +389,7 @@ export default function App() {
       <main className="wrap">
         <div className="intro flex flex-wrap justify-between items-center gap-3">
           <div>
-            <h1>
-              {site === utility
-                ? "3MW real site — 3 MW Utility Plant, Jodhpur"
-                : `${site} — ${profile.label}, ${data?.status.city ?? ""}`}
-            </h1>
+            <h1>{siteTitle}</h1>
             <div className="meta flex items-center flex-wrap gap-x-4 gap-y-2">
               <span>
                 <Hash />
@@ -251,6 +404,7 @@ export default function App() {
               {data?.status.clean_baseline_pr != null && (
                 <span className="hardware">
                   Baseline PR {(data.status.clean_baseline_pr * 100).toFixed(1)}%
+                  {data?.status.commissioning_year ? ` · ${data.status.commissioning_year}` : ""}
                 </span>
               )}
               {last && (
@@ -261,21 +415,39 @@ export default function App() {
               )}
             </div>
           </div>
-          <label className="select">
-            <select
-              aria-label="System size"
-              value={systemProfile}
-              onChange={(e) => setSystemProfile(e.target.value)}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className="setup-btn"
+              onClick={() => setupDialog.current?.showModal()}
             >
-              {Object.entries(profiles).map(([key, p]) => (
-                <option key={key} value={key}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-            <ChevronDown />
-          </label>
+              <SlidersHorizontal />
+              Plant Setup
+            </button>
+            <label className="select">
+              <select
+                aria-label="System size"
+                value={systemProfile}
+                onChange={(e) => setSystemProfile(e.target.value)}
+              >
+                {Object.entries(profiles).map(([key, p]) => (
+                  <option key={key} value={key}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown />
+            </label>
+          </div>
         </div>
+        <PlantSetupDialog
+          dialogRef={setupDialog}
+          onCreated={(newPlantId, profKey) => {
+            setSelectedSite(newPlantId);
+            if (profKey && profiles[profKey]) setSystemProfile(profKey);
+            void mutate();
+          }}
+        />
         {error ? (
           <section role="alert" className="flex flex-wrap items-center gap-3">
             <AlertTriangle />

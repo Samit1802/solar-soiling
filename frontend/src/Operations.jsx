@@ -87,10 +87,43 @@ export function Recommendation({
   const [copy, setCopy] = useState("Copy message");
   const [kwhInput, setKwhInput] = useState("");
   const [kwhNote, setKwhNote] = useState(null);
+  const [washDate, setWashDate] = useState(status?.last_wash_date || "2026-10-25");
+  const [commYear, setCommYear] = useState(String(status?.commissioning_year || 2026));
+  const [backfillNote, setBackfillNote] = useState(null);
   function show(next) {
     setMessage(next);
     setCopy("Copy message");
     dialog.current.showModal();
+  }
+  async function submitLastWashBackfill(e) {
+    e.preventDefault();
+    if (!washDate) return;
+    if (demo) {
+      show({
+        title: "Demo telemetry",
+        text: "Connect FastAPI to run Open-Meteo + pvlib.soiling.hsu backfill.",
+      });
+      return;
+    }
+    setPending(true);
+    setBackfillNote(null);
+    setKwhNote(null);
+    try {
+      const res = await request(`/api/plants/${encodeURIComponent(site)}/backfill-from-wash`, {
+        last_wash_date: washDate,
+        commissioning_year: Number(commYear) || 2026,
+        system_scale: profile.scale,
+      });
+      setBackfillNote({
+        ok: true,
+        text: `HSU (${washDate}) → ${fmt(res.soiling_loss_pct, 2)}% loss · PR ${(res.effective_clean_baseline_pr * 100).toFixed(1)}%`,
+      });
+      void refresh();
+    } catch {
+      setBackfillNote({ ok: false, text: "HSU backfill failed. Verify date (YYYY-MM-DD) & FastAPI." });
+    } finally {
+      setPending(false);
+    }
   }
   async function submitManualKwh(e) {
     e.preventDefault();
@@ -233,6 +266,48 @@ export function Recommendation({
         </div>
       )}
       <Outlook plan={plan} cost={valid ? cost : profile.cost} />
+      <form className="wash-backfill" onSubmit={submitLastWashBackfill}>
+        <div className="wash-backfill-row grid grid-cols-[1fr_76px_auto] gap-1.5 items-end">
+          <label>
+            Last wash date
+            <span className="edit">
+              <input
+                type="date"
+                aria-label="Last Wash Date"
+                value={washDate}
+                max="2026-12-31"
+                onChange={(e) => setWashDate(e.target.value)}
+              />
+            </span>
+          </label>
+          <label>
+            Year
+            <span className="edit">
+              <input
+                type="number"
+                min="1995"
+                max="2035"
+                aria-label="Commissioning Year"
+                value={commYear}
+                onChange={(e) => setCommYear(e.target.value)}
+              />
+            </span>
+          </label>
+          <button
+            type="submit"
+            className="quick-kwh-btn"
+            disabled={busy || pending || !washDate}
+            title="Fetch Open-Meteo PM10, PM2.5 & rain since last wash and run pvlib HSU + XGBoost"
+          >
+            Backfill HSU
+          </button>
+        </div>
+        {backfillNote && (
+          <div className={"quick-kwh-note " + (backfillNote.ok ? "green" : "red")}>
+            {backfillNote.text}
+          </div>
+        )}
+      </form>
       <div className="actions grid grid-cols-1 sm:grid-cols-[auto_1fr] gap-2 items-center">
         <button
           className="primary"

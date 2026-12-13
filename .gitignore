@@ -23,3 +23,6 @@ data/*.db
 
 .env
 data/*.db
+
+.env
+data/*.db

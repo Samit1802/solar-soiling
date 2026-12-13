@@ -71,7 +71,8 @@ SITE_CALIBRATIONS = {
         "system_scale": 600.0,  # Matches frontend 3 MW Utility profile scale (600x 5 kW base)
         "wash_cost_per_unit_inr": 25.0,  # ₹25 per 5 kW unit -> 600 x ₹25 = ₹15,000 total
         "wash_cost_inr": 15000.0,
-        "clean_baseline_pr": 0.86,  # ~14% DC/wiring/aging derating baseline
+        "clean_baseline_pr": 0.86,  # ~14% DC/wiring/temperature derating baseline
+        "commissioning_year": 2026,
         "winter_clean_peak_kw": 2120.0,
         "winter_clean_base_kw": round(2120.0 / 600.0, 4),  # 3.5333 kW on 5 kW base unit
         "winter_ghi_ref_wm2": 680.0,
@@ -147,6 +148,7 @@ def init_db():
             system_scale REAL NOT NULL DEFAULT 1.0,
             wash_cost_inr REAL NOT NULL DEFAULT 500.0,
             clean_baseline_pr REAL NOT NULL DEFAULT 0.86,
+            commissioning_year INTEGER NOT NULL DEFAULT 2026,
             days_since_last_wash INTEGER NOT NULL DEFAULT 0,
             current_soiling_loss_pct REAL NOT NULL DEFAULT 0.0,
             recalibrate_on_next_clean INTEGER NOT NULL DEFAULT 0,
@@ -157,6 +159,7 @@ def init_db():
     )
     for col_sql in (
         "ALTER TABLE plants ADD COLUMN clean_baseline_pr REAL NOT NULL DEFAULT 0.86",
+        "ALTER TABLE plants ADD COLUMN commissioning_year INTEGER NOT NULL DEFAULT 2026",
         "ALTER TABLE plants ADD COLUMN days_since_last_wash INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE plants ADD COLUMN current_soiling_loss_pct REAL NOT NULL DEFAULT 0.0",
         "ALTER TABLE plants ADD COLUMN recalibrate_on_next_clean INTEGER NOT NULL DEFAULT 0",
@@ -202,8 +205,8 @@ def init_db():
             INSERT OR IGNORE INTO plants (
                 plant_id, site_name, city, lat, lon, tilt_deg,
                 ac_capacity_kw, system_scale, wash_cost_inr, clean_baseline_pr,
-                last_wash_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                commissioning_year, last_wash_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 sid,
@@ -216,6 +219,7 @@ def init_db():
                 cfg["system_scale"],
                 cfg["wash_cost_inr"],
                 cfg.get("clean_baseline_pr", 0.86),
+                cfg.get("commissioning_year", 2026),
                 cfg.get("initial_wash_at"),
             ),
         )
@@ -283,7 +287,7 @@ def load_xgb_model_safe():
 
 
 def active_forecaster_name(site_id: Optional[str] = None) -> str:
-    if (site_id is None or site_id == "utility_3mw_plant_01") and SOILING_XGB_MODEL is not None:
+    if SOILING_XGB_MODEL is not None:
         return "XGBoost Soiling Forecaster"
     return "Physics State Forecaster"
 
@@ -363,8 +367,8 @@ def _get_or_create_plant(conn, site_id: str, city: str = "jodhpur"):
             INSERT OR IGNORE INTO plants (
                 plant_id, site_name, city, lat, lon, tilt_deg,
                 ac_capacity_kw, system_scale, wash_cost_inr, clean_baseline_pr,
-                last_wash_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                commissioning_year, last_wash_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 site_id,
@@ -377,6 +381,7 @@ def _get_or_create_plant(conn, site_id: str, city: str = "jodhpur"):
                 cfg["system_scale"],
                 cfg["wash_cost_inr"],
                 cfg.get("clean_baseline_pr", 0.86),
+                cfg.get("commissioning_year", 2026),
                 cfg.get("initial_wash_at"),
             ),
         )
@@ -388,13 +393,36 @@ def _get_or_create_plant(conn, site_id: str, city: str = "jodhpur"):
             """
             INSERT OR IGNORE INTO plants (
                 plant_id, site_name, city, lat, lon, tilt_deg,
-                ac_capacity_kw, system_scale, wash_cost_inr, clean_baseline_pr
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ac_capacity_kw, system_scale, wash_cost_inr, clean_baseline_pr,
+                commissioning_year
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (site_id, site_id, c, lat, lon, tilt, 5.0, 1.0, 500.0, 0.86),
+            (site_id, site_id, c, lat, lon, tilt, 5.0, 1.0, 500.0, 0.86, 2026),
         )
     conn.commit()
     return conn.execute("SELECT * FROM plants WHERE plant_id = ?", (site_id,)).fetchone()
+
+
+ANNUAL_DEGRADATION_RATE = 0.005  # 0.5%/year crystalline silicon module aging factor
+
+
+def compute_effective_clean_baseline_pr(
+    clean_baseline_pr: Optional[float],
+    commissioning_year: Optional[int],
+    ref_year: Optional[int] = None,
+) -> float:
+    """Applies commissioning_year module aging derating on top of clean_baseline_pr."""
+    base_pr = float(clean_baseline_pr if clean_baseline_pr is not None else 0.86)
+    year_now = ref_year or datetime.now().year
+    comm_year = int(commissioning_year if commissioning_year is not None else year_now)
+    age_years = max(0, year_now - comm_year)
+    age_factor = max(0.75, 1.0 - ANNUAL_DEGRADATION_RATE * age_years)
+    return round(float(np.clip(base_pr * age_factor, 0.55, 1.05)), 4)
+
+
+def _plant_effective_pr(plant_row, ref_year: Optional[int] = None) -> float:
+    comm_year = plant_row["commissioning_year"] if "commissioning_year" in plant_row.keys() else 2026
+    return compute_effective_clean_baseline_pr(plant_row["clean_baseline_pr"], comm_year, ref_year=ref_year)
 
 
 def compute_soiling_loss_pct(observed_ratio: float, clean_baseline_pr: float) -> float:
@@ -435,7 +463,7 @@ def classify_telemetry_quality(conn, site_id: str, packet: TelemetryPacket) -> s
 
     if packet.expected_clean_kw > 0.0:
         plant = _get_or_create_plant(conn, site_id, packet.city)
-        clean_baseline_pr = float(plant["clean_baseline_pr"] or 0.86)
+        clean_baseline_pr = _plant_effective_pr(plant)
         recalibrate_pending = int(plant["recalibrate_on_next_clean"] or 0) == 1
         last_wash_ts = _get_last_wash_ts(conn, site_id, packet.timestamp)
 
@@ -486,7 +514,9 @@ def classify_telemetry_quality(conn, site_id: str, packet: TelemetryPacket) -> s
 
 def estimate_current_soiling(conn, site_id: str, packet: TelemetryPacket, quality_flag: str = "VALID") -> float:
     plant = _get_or_create_plant(conn, site_id, packet.city)
-    clean_baseline_pr = float(plant["clean_baseline_pr"] or 0.86)
+    comm_year = plant["commissioning_year"] if "commissioning_year" in plant.keys() else 2026
+    clean_baseline_pr = compute_effective_clean_baseline_pr(plant["clean_baseline_pr"], comm_year)
+    age_factor = max(0.75, 1.0 - ANNUAL_DEGRADATION_RATE * max(0, datetime.now().year - int(comm_year or 2026)))
     recalibrate_pending = int(plant["recalibrate_on_next_clean"] or 0) == 1
     last_wash_ts = _get_last_wash_ts(conn, site_id, packet.timestamp)
 
@@ -498,7 +528,7 @@ def estimate_current_soiling(conn, site_id: str, packet: TelemetryPacket, qualit
         and packet.measured_ghi >= 350.0
     ):
         observed_ratio = packet.measured_power_kw / packet.expected_clean_kw
-        recalibrated_pr = round(float(np.clip(observed_ratio, 0.65, 1.05)), 4)
+        recalibrated_pr = round(float(np.clip(observed_ratio / age_factor, 0.65, 1.05)), 4)
         conn.execute(
             """
             UPDATE plants
@@ -657,7 +687,9 @@ def _compute_site_status(site_id: str, tariff_inr_per_kwh: float = 6.5, system_s
         b["meas_sum"] += float(r["measured_power_kw"])
         b["cnt"] += 1
 
-    clean_baseline_pr = float(plant["clean_baseline_pr"] or 0.86)
+    clean_baseline_pr = _plant_effective_pr(plant)
+    base_pr = float(plant["clean_baseline_pr"] or 0.86)
+    comm_year = int(plant["commissioning_year"] or 2026) if "commissioning_year" in plant.keys() else 2026
     raw_clean_24h_kwh = sum(b["clean_sum"] / b["cnt"] for b in hourly_valid.values()) * clean_baseline_pr
     meas_24h_kwh = sum(b["meas_sum"] / b["cnt"] for b in hourly_valid.values())
     daily_clean_kwh = (
@@ -681,11 +713,15 @@ def _compute_site_status(site_id: str, tariff_inr_per_kwh: float = 6.5, system_s
 
     return {
         "site_id": site_id,
+        "site_name": str(plant["site_name"]) if "site_name" in plant.keys() else site_id,
         "city": latest["city"],
         "last_updated": latest["timestamp"],
         "quality_flag": quality_flag,
         "filtered_anomalies_count": filtered_anomalies_count,
-        "clean_baseline_pr": round(float(plant["clean_baseline_pr"] or 0.86), 4),
+        "clean_baseline_pr": round(clean_baseline_pr, 4),
+        "base_clean_baseline_pr": round(base_pr, 4),
+        "commissioning_year": comm_year,
+        "last_wash_date": str(plant["last_wash_at"])[:10] if plant["last_wash_at"] else None,
         "days_since_last_wash": int(plant["days_since_last_wash"]) if recalibrate_pending else days_since_wash,
         "recalibrate_on_next_clean": recalibrate_pending,
         "latest_measured_power_kw": round(float(latest["measured_power_kw"]) * system_scale, 2),
@@ -955,7 +991,7 @@ def _generate_14d_projection(site_id: str, horizon_days: int = 14, system_scale:
     daily_future["wind_max"] = daily_future["wind_max"].ffill().bfill().fillna(10.0)
     daily_future["precip_mm"] = daily_future["precip_mm"].fillna(0.0)
 
-    xgb_model = load_xgb_model_safe() if site_id == "utility_3mw_plant_01" else None
+    xgb_model = load_xgb_model_safe()
     xgb_curve = None
     model_source = "Physics State Forecaster"
 
@@ -1169,7 +1205,7 @@ def ingest_telemetry(packet: TelemetryPacket):
         (round(est_loss * 100.0, 2), days_since_wash, packet.timestamp, packet.site_id),
     )
     conn.commit()
-    plant = conn.execute("SELECT clean_baseline_pr FROM plants WHERE plant_id = ?", (packet.site_id,)).fetchone()
+    plant = conn.execute("SELECT * FROM plants WHERE plant_id = ?", (packet.site_id,)).fetchone()
     conn.close()
 
     return {
@@ -1177,7 +1213,7 @@ def ingest_telemetry(packet: TelemetryPacket):
         "site_id": packet.site_id,
         "timestamp": packet.timestamp,
         "quality_flag": quality_flag,
-        "clean_baseline_pr": float(plant["clean_baseline_pr"]) if plant else 0.86,
+        "clean_baseline_pr": _plant_effective_pr(plant) if plant else 0.86,
         "estimated_soiling_loss_pct": round(est_loss * 100, 2),
     }
 
@@ -1468,7 +1504,7 @@ def get_site_history(
     conn_p = get_db_conn()
     plant = _get_or_create_plant(conn_p, site_id)
     conn_p.close()
-    clean_baseline_pr = float(plant["clean_baseline_pr"] or 0.86)
+    clean_baseline_pr = _plant_effective_pr(plant)
 
     intraday = []
     for hour_dt, agg in hourly_buckets.items():
@@ -1684,7 +1720,9 @@ def _record_plant_wash(plant_id: str, cleaned_at: Optional[str] = None, notes: O
         "days_since_last_wash": 0,
         "current_soiling_loss_pct": 0.0,
         "new_soiling_pct": 0.0,
-        "clean_baseline_pr": round(float(updated_plant["clean_baseline_pr"]), 4),
+        "clean_baseline_pr": _plant_effective_pr(updated_plant),
+        "base_clean_baseline_pr": round(float(updated_plant["clean_baseline_pr"]), 4),
+        "commissioning_year": int(updated_plant["commissioning_year"] or 2026) if "commissioning_year" in updated_plant.keys() else 2026,
         "recalibrate_on_next_clean": True,
         "notes": wash_notes,
     }
@@ -1697,7 +1735,9 @@ def get_plant_profile(plant_id: str):
     conn.close()
     if not plant:
         raise HTTPException(status_code=404, detail=f"Plant '{plant_id}' not found.")
-    return dict(plant)
+    d = dict(plant)
+    d["effective_clean_baseline_pr"] = _plant_effective_pr(plant)
+    return d
 
 
 @app.post("/api/plants/{plant_id}/wash")
@@ -1739,12 +1779,16 @@ def log_manual_daily_kwh(plant_id: str, req: ManualKwhRequest):
         plant, target_date_str=target_date_str, resolved_scale=resolved_scale
     )
 
-    clean_baseline_pr = float(plant["clean_baseline_pr"] or 0.86)
+    base_pr = float(plant["clean_baseline_pr"] or 0.86)
+    comm_year = int(plant["commissioning_year"] or 2026) if "commissioning_year" in plant.keys() else 2026
+    clean_baseline_pr = compute_effective_clean_baseline_pr(base_pr, comm_year)
+    age_factor = max(0.75, 1.0 - ANNUAL_DEGRADATION_RATE * max(0, datetime.now().year - comm_year))
     recalibrate_pending = int(plant["recalibrate_on_next_clean"] or 0) == 1
     observed_ratio = req.actual_kwh / raw_clean_daily_kwh
 
     if recalibrate_pending and 0.50 <= observed_ratio <= 1.05:
-        clean_baseline_pr = round(float(np.clip(observed_ratio, 0.65, 1.05)), 4)
+        base_pr = round(float(np.clip(observed_ratio / age_factor, 0.65, 1.05)), 4)
+        clean_baseline_pr = compute_effective_clean_baseline_pr(base_pr, comm_year)
         soiling_loss_pct = 0.0
         recalibrated = True
         recalibrate_flag = 0
@@ -1768,7 +1812,7 @@ def log_manual_daily_kwh(plant_id: str, req: ManualKwhRequest):
             updated_at = ?
         WHERE plant_id = ?
         """,
-        (clean_baseline_pr, soiling_loss_pct, days_since_wash, recalibrate_flag, sync_ts, plant_id),
+        (base_pr, soiling_loss_pct, days_since_wash, recalibrate_flag, sync_ts, plant_id),
     )
 
     latest_valid = conn.execute(
@@ -1807,6 +1851,7 @@ def log_manual_daily_kwh(plant_id: str, req: ManualKwhRequest):
         "expected_clean_kwh": calibrated_clean_kwh,
         "observed_ratio": round(observed_ratio, 4),
         "clean_baseline_pr": clean_baseline_pr,
+        "commissioning_year": comm_year,
         "recalibrated": recalibrated,
         "soiling_loss_pct": soiling_loss_pct,
         "days_since_last_wash": days_since_wash,
@@ -1816,6 +1861,414 @@ def log_manual_daily_kwh(plant_id: str, req: ManualKwhRequest):
         "estimated_net_savings_inr": rec["estimated_net_savings_inr"],
         "forecast": forecast,
     }
+
+
+class LastWashBackfillRequest(BaseModel):
+    last_wash_date: str = Field(..., description="YYYY-MM-DD date of last physical wash")
+    commissioning_year: Optional[int] = Field(None, ge=1995, le=2035)
+    clean_baseline_pr: Optional[float] = Field(None, ge=0.55, le=1.05)
+    system_scale: Optional[float] = Field(None, gt=0)
+
+
+class PlantSetupRequest(BaseModel):
+    plant_id: str = Field(..., min_length=2, max_length=64, pattern="^[a-zA-Z0-9_-]+$")
+    site_name: Optional[str] = Field(None, max_length=120)
+    city: str = Field("jodhpur", min_length=2, max_length=40)
+    lat: Optional[float] = Field(None, ge=-90.0, le=90.0)
+    lon: Optional[float] = Field(None, ge=-180.0, le=180.0)
+    tilt_deg: Optional[float] = Field(None, ge=0.0, le=60.0)
+    ac_capacity_kw: Optional[float] = Field(None, gt=0)
+    system_scale: float = Field(1.0, gt=0)
+    wash_cost_inr: Optional[float] = Field(None, gt=0)
+    clean_baseline_pr: float = Field(0.86, ge=0.55, le=1.05)
+    commissioning_year: int = Field(2026, ge=1995, le=2035)
+    last_wash_date: str = Field(..., description="YYYY-MM-DD date of last physical wash")
+
+
+def _fetch_historical_open_meteo(
+    lat: float, lon: float, start_date_str: str, end_date_str: str
+) -> tuple[pd.DataFrame, str]:
+    """
+    Fetches hourly historical weather + PM10/PM2.5 from Open-Meteo Archive,
+    Forecast (trailing recent days), and Air Quality APIs from start_date_str to end_date_str.
+    Falls back to pvlib clear-sky + city climatology if offline.
+    """
+    from pvlib.location import Location
+
+    times = pd.date_range(f"{start_date_str} 00:00", f"{end_date_str} 23:00", freq="1h")
+    weather_vars = (
+        "precipitation,temperature_2m,relative_humidity_2m,wind_speed_10m,"
+        "shortwave_radiation,direct_normal_irradiance,diffuse_radiation"
+    )
+    w_frames = []
+    start_d = datetime.strptime(start_date_str, "%Y-%m-%d").date()
+    end_d = datetime.strptime(end_date_str, "%Y-%m-%d").date()
+    archive_end = min(end_d, datetime.now().date() - timedelta(days=2))
+
+    try:
+        if start_d <= archive_end:
+            arch_url = (
+                f"https://archive-api.open-meteo.com/v1/archive"
+                f"?latitude={lat}&longitude={lon}&start_date={start_d.isoformat()}"
+                f"&end_date={archive_end.isoformat()}&hourly={weather_vars}"
+                f"&wind_speed_unit=kmh&timezone=Asia%2FKolkata"
+            )
+            arch_json = requests.get(arch_url, timeout=15).json()
+            if "hourly" in arch_json and "time" in arch_json["hourly"]:
+                df_a = pd.DataFrame(arch_json["hourly"])
+                df_a["time"] = pd.to_datetime(df_a["time"])
+                w_frames.append(df_a.set_index("time"))
+
+        past_days = min(92, max(3, (end_d - archive_end).days + 2))
+        fc_url = (
+            f"https://api.open-meteo.com/v1/forecast"
+            f"?latitude={lat}&longitude={lon}&past_days={past_days}&forecast_days=1"
+            f"&hourly={weather_vars}&wind_speed_unit=kmh&timezone=Asia%2FKolkata"
+        )
+        fc_json = requests.get(fc_url, timeout=15).json()
+        if "hourly" in fc_json and "time" in fc_json["hourly"]:
+            df_f = pd.DataFrame(fc_json["hourly"])
+            df_f["time"] = pd.to_datetime(df_f["time"])
+            w_frames.append(df_f.set_index("time"))
+
+        aq_url = (
+            f"https://air-quality-api.open-meteo.com/v1/air-quality"
+            f"?latitude={lat}&longitude={lon}&start_date={start_d.isoformat()}"
+            f"&end_date={end_d.isoformat()}&hourly=pm10,pm2_5&timezone=Asia%2FKolkata"
+        )
+        aq_json = requests.get(aq_url, timeout=15).json()
+        if w_frames and "hourly" in aq_json and "time" in aq_json["hourly"]:
+            df_w = pd.concat(w_frames)
+            df_w = df_w[~df_w.index.duplicated(keep="first")].sort_index()
+            df_aq = pd.DataFrame(aq_json["hourly"])
+            df_aq["time"] = pd.to_datetime(df_aq["time"])
+            df_aq = df_aq.set_index("time")
+            df = df_w.join(df_aq[["pm10", "pm2_5"]], how="left").reindex(times)
+
+            if df["shortwave_radiation"].notna().sum() >= max(12, int(0.4 * len(times))):
+                df["precipitation"] = df["precipitation"].fillna(0.0).clip(lower=0.0)
+                for col in (
+                    "shortwave_radiation",
+                    "direct_normal_irradiance",
+                    "diffuse_radiation",
+                    "temperature_2m",
+                    "relative_humidity_2m",
+                    "wind_speed_10m",
+                    "pm10",
+                    "pm2_5",
+                ):
+                    df[col] = df[col].interpolate(method="time", limit_direction="both").ffill().bfill()
+                df["temperature_2m"] = df["temperature_2m"].fillna(22.0)
+                df["relative_humidity_2m"] = df["relative_humidity_2m"].fillna(40.0).clip(5.0, 100.0)
+                df["wind_speed_10m"] = df["wind_speed_10m"].fillna(8.0).clip(lower=0.0)
+                df["pm2_5"] = df["pm2_5"].fillna(28.0).clip(lower=1.0)
+                df["pm10"] = np.maximum(df["pm10"].fillna(55.0).clip(lower=1.0), df["pm2_5"])
+                df["shortwave_radiation"] = df["shortwave_radiation"].fillna(0.0).clip(lower=0.0)
+                df["direct_normal_irradiance"] = df["direct_normal_irradiance"].fillna(0.0).clip(lower=0.0)
+                df["diffuse_radiation"] = df["diffuse_radiation"].fillna(0.0).clip(lower=0.0)
+                return df, "open_meteo_hsu"
+    except Exception:
+        pass
+
+    # Fallback: pvlib clear-sky + realistic climatology if Open-Meteo is unreachable
+    loc = Location(latitude=lat, longitude=lon, tz="Asia/Kolkata", altitude=231.0)
+    tz_times = times.tz_localize("Asia/Kolkata")
+    cs = loc.get_clearsky(tz_times, model="ineichen", linke_turbidity=2.9)
+    hrs = times.hour.to_numpy(dtype=float)
+    pm10_vals = 85.0 + 18.0 * np.sin(2.0 * np.pi * (hrs - 6.0) / 24.0)
+    pm25_vals = pm10_vals * 0.48
+    df_fb = pd.DataFrame(
+        {
+            "precipitation": np.zeros(len(times)),
+            "temperature_2m": 18.5 + 7.5 * np.sin(2.0 * np.pi * (hrs - 8.5) / 24.0),
+            "relative_humidity_2m": np.clip(45.0 - 15.0 * np.sin(2.0 * np.pi * (hrs - 8.5) / 24.0), 15.0, 90.0),
+            "wind_speed_10m": np.clip(7.5 + 2.5 * np.sin(2.0 * np.pi * (hrs - 10.0) / 24.0), 1.0, None),
+            "shortwave_radiation": cs["ghi"].to_numpy(),
+            "direct_normal_irradiance": cs["dni"].to_numpy(),
+            "diffuse_radiation": cs["dhi"].to_numpy(),
+            "pm10": pm10_vals,
+            "pm2_5": pm25_vals,
+        },
+        index=times,
+    )
+    return df_fb, "clearsky_hsu_fallback"
+
+
+def _run_last_wash_backfill(
+    plant_id: str,
+    last_wash_date: str,
+    commissioning_year: Optional[int] = None,
+    clean_baseline_pr: Optional[float] = None,
+    system_scale: Optional[float] = None,
+) -> dict:
+    """
+    Day-1 Open-Meteo + pvlib.soiling.hsu + soiling_xgb.joblib backfill from last_wash_date
+    through today (with effective clean_baseline_pr + commissioning_year derating).
+    """
+    from pvlib import soiling as pv_soiling
+    from pvlib.location import Location
+    from pvlib.modelchain import ModelChain
+    from pvlib.pvsystem import Array, FixedMount, PVSystem
+    from pvlib.temperature import TEMPERATURE_MODEL_PARAMETERS
+
+    try:
+        wash_d = datetime.strptime(last_wash_date.strip()[:10], "%Y-%m-%d").date()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="last_wash_date must be YYYY-MM-DD.") from exc
+
+    today_d = datetime.now().date()
+    if wash_d > today_d:
+        raise HTTPException(status_code=400, detail="last_wash_date cannot be in the future.")
+    if (today_d - wash_d).days > 365:
+        raise HTTPException(status_code=400, detail="last_wash_date cannot be more than 365 days in the past.")
+
+    conn = get_db_conn()
+    plant = conn.execute("SELECT * FROM plants WHERE plant_id = ?", (plant_id,)).fetchone()
+    if not plant:
+        conn.close()
+        raise HTTPException(status_code=404, detail=f"Plant '{plant_id}' not found.")
+
+    base_pr = float(clean_baseline_pr if clean_baseline_pr is not None else (plant["clean_baseline_pr"] or 0.86))
+    comm_year = int(commissioning_year if commissioning_year is not None else (plant["commissioning_year"] or 2026))
+    resolved_scale = float(system_scale if system_scale is not None else (plant["system_scale"] or 1.0))
+    effective_pr = compute_effective_clean_baseline_pr(base_pr, comm_year)
+
+    lat = float(plant["lat"])
+    lon = float(plant["lon"])
+    tilt = float(plant["tilt_deg"])
+    city = str(plant["city"]).lower()
+    wash_cost_inr = float(plant["wash_cost_inr"] or scale_to_wash_cost_inr(resolved_scale, site_id=plant_id))
+
+    df_hist, weather_source = _fetch_historical_open_meteo(lat, lon, wash_d.isoformat(), today_d.isoformat())
+
+    # Run pvlib.soiling.hsu anchored at last_wash_date 18:00 (force wash threshold at wash timestamp)
+    wash_ts_str = f"{wash_d.isoformat()} 18:00:00"
+    rain_for_hsu = df_hist["precipitation"].copy()
+    wash_ts_pd = pd.Timestamp(wash_ts_str)
+    if wash_ts_pd in rain_for_hsu.index:
+        rain_for_hsu.loc[wash_ts_pd] = max(float(rain_for_hsu.loc[wash_ts_pd]), 2.5)
+
+    hsu_sr = pv_soiling.hsu(
+        rainfall=rain_for_hsu,
+        cleaning_threshold=2.0,
+        surface_tilt=tilt,
+        pm2_5=df_hist["pm2_5"] * 1e-6,
+        pm10=df_hist["pm10"] * 1e-6,
+        rain_accum_period=pd.Timedelta("1D"),
+    )
+    hsu_sr = hsu_sr.where(df_hist.index > wash_ts_pd, 1.0).clip(0.50, 1.0)
+
+    # Simulate un-derated pvlib 5 kW base unit AC curve across the historical window
+    loc = Location(latitude=lat, longitude=lon, tz="Asia/Kolkata", altitude=231.0)
+    tz_df = pd.DataFrame(
+        {
+            "ghi": df_hist["shortwave_radiation"].to_numpy(dtype=float),
+            "dni": df_hist["direct_normal_irradiance"].to_numpy(dtype=float),
+            "dhi": df_hist["diffuse_radiation"].to_numpy(dtype=float),
+            "temp_air": df_hist["temperature_2m"].to_numpy(dtype=float),
+            "wind_speed": (df_hist["wind_speed_10m"].to_numpy(dtype=float) / 3.6),
+        },
+        index=df_hist.index.tz_localize("Asia/Kolkata"),
+    )
+    base_kw = 5.0
+    mount = FixedMount(surface_tilt=tilt, surface_azimuth=173.0)
+    array = Array(
+        mount=mount,
+        module_parameters={"pdc0": base_kw * 0.905, "gamma_pdc": -0.0038},
+        temperature_model_parameters=TEMPERATURE_MODEL_PARAMETERS["sapm"]["open_rack_glass_glass"],
+    )
+    system = PVSystem(arrays=[array], inverter_parameters={"pdc0": base_kw * 1.05, "eta_inv_nom": 0.986})
+    mc = ModelChain(system, loc, aoi_model="physical", spectral_model="no_loss")
+    mc.run_model(tz_df)
+    ac_base = np.nan_to_num(np.clip(mc.results.ac.to_numpy(), 0.0, base_kw * 1.05), nan=0.0)
+
+    now_hour = datetime.now().replace(minute=0, second=0, microsecond=0)
+    wash_iso = f"{wash_d.isoformat()}T18:00:00"
+    rows_to_insert = []
+    latest_loss_pct = 0.0
+    latest_ts_iso = wash_iso
+
+    for idx_i, ts in enumerate(df_hist.index):
+        ts_dt = ts.to_pydatetime()
+        if ts_dt > now_hour:
+            continue
+        ts_iso = ts_dt.strftime("%Y-%m-%dT%H:%M:%S")
+        ghi = round(float(df_hist["shortwave_radiation"].iloc[idx_i]), 1)
+        clean_kw = round(float(ac_base[idx_i]) if ghi >= 10.0 else 0.0, 4)
+        sr = float(hsu_sr.iloc[idx_i])
+        loss_frac = round(float(np.clip(1.0 - sr, 0.0, 0.50)), 4)
+        meas_kw = round(clean_kw * effective_pr * sr, 4)
+        pm10_val = round(float(df_hist["pm10"].iloc[idx_i]), 2)
+        pm25_val = round(float(df_hist["pm2_5"].iloc[idx_i]), 2)
+        rain_val = round(float(df_hist["precipitation"].iloc[idx_i]), 2)
+        qflag = "NIGHT_IDLE" if ghi < 150.0 else "VALID"
+        rows_to_insert.append(
+            (
+                plant_id,
+                city,
+                ts_iso,
+                meas_kw,
+                clean_kw,
+                ghi,
+                round(float(df_hist["temperature_2m"].iloc[idx_i]), 2),
+                round(float(df_hist["relative_humidity_2m"].iloc[idx_i]), 2),
+                round(float(df_hist["wind_speed_10m"].iloc[idx_i]), 2),
+                rain_val,
+                pm10_val,
+                round(max(0.0, pm10_val - pm25_val), 2),
+                loss_frac,
+                qflag,
+                wash_cost_inr,
+            )
+        )
+        latest_loss_pct = round(loss_frac * 100.0, 2)
+        latest_ts_iso = ts_iso
+
+    conn.execute("DELETE FROM telemetry WHERE site_id = ?", (plant_id,))
+    conn.execute("DELETE FROM cleaning_events WHERE site_id = ?", (plant_id,))
+    conn.execute(
+        "INSERT INTO cleaning_events (site_id, cleaned_at, notes) VALUES (?, ?, ?)",
+        (plant_id, wash_iso, f"Day-1 HSU backfill from {wash_d.isoformat()} ({weather_source})"),
+    )
+    conn.executemany(
+        """
+        INSERT OR REPLACE INTO telemetry (
+            site_id, city, timestamp, measured_power_kw, expected_clean_kw,
+            measured_ghi, ambient_temp_c, relative_humidity_pct, wind_speed_kmh,
+            precipitation_mm, pm10_ugm3, dust_ugm3, estimated_soiling_loss, quality_flag,
+            wash_cost_inr
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        rows_to_insert,
+    )
+    days_since_wash = max(0, (today_d - wash_d).days)
+    conn.execute(
+        """
+        UPDATE plants
+        SET clean_baseline_pr = ?,
+            commissioning_year = ?,
+            system_scale = ?,
+            days_since_last_wash = ?,
+            current_soiling_loss_pct = ?,
+            recalibrate_on_next_clean = 0,
+            last_wash_at = ?,
+            updated_at = ?
+        WHERE plant_id = ?
+        """,
+        (base_pr, comm_year, resolved_scale, days_since_wash, latest_loss_pct, wash_iso, latest_ts_iso, plant_id),
+    )
+    conn.commit()
+    conn.close()
+
+    eff_wash_cost = scale_to_wash_cost_inr(resolved_scale, site_id=plant_id)
+    forecast = _generate_14d_projection(site_id=plant_id, horizon_days=14, system_scale=resolved_scale)
+    rec = _compute_recommendation(
+        site_id=plant_id,
+        cleaning_cost_inr=eff_wash_cost,
+        tariff_inr_per_kwh=6.5,
+        system_scale=resolved_scale,
+    )
+
+    return {
+        "status": "backfill_complete",
+        "plant_id": plant_id,
+        "last_wash_date": wash_d.isoformat(),
+        "commissioning_year": comm_year,
+        "base_clean_baseline_pr": round(base_pr, 4),
+        "effective_clean_baseline_pr": effective_pr,
+        "days_since_last_wash": days_since_wash,
+        "soiling_loss_pct": latest_loss_pct,
+        "rows_ingested": len(rows_to_insert),
+        "pm10_mean_ugm3": round(float(df_hist["pm10"].mean()), 2),
+        "pm2_5_mean_ugm3": round(float(df_hist["pm2_5"].mean()), 2),
+        "rain_total_mm": round(float(df_hist["precipitation"].sum()), 2),
+        "weather_source": weather_source,
+        "model_source": forecast["model_source"],
+        "recommendation": rec["recommendation"],
+        "recommended_date": rec["recommended_date"],
+        "estimated_net_savings_inr": rec["estimated_net_savings_inr"],
+        "forecast": forecast,
+    }
+
+
+@app.post("/api/plants/setup")
+def setup_plant_day1(req: PlantSetupRequest):
+    """
+    Day-1 plant setup + immediate Open-Meteo + pvlib.soiling.hsu + XGBoost backfill
+    from last_wash_date without requiring historical inverter CSVs.
+    """
+    city_l = req.city.lower().strip()
+    default_lat, default_lon = CITY_COORDS.get(city_l, (26.2389, 73.0243))
+    lat = req.lat if req.lat is not None else default_lat
+    lon = req.lon if req.lon is not None else default_lon
+    tilt = req.tilt_deg if req.tilt_deg is not None else CITY_TILTS.get(city_l, 25.0)
+    ac_kw = req.ac_capacity_kw if req.ac_capacity_kw is not None else round(5.0 * req.system_scale, 2)
+    wash_cost = req.wash_cost_inr if req.wash_cost_inr is not None else scale_to_wash_cost_inr(req.system_scale, site_id=req.plant_id)
+    site_name = (req.site_name or req.plant_id).strip()
+
+    conn = get_db_conn()
+    conn.execute(
+        """
+        INSERT INTO plants (
+            plant_id, site_name, city, lat, lon, tilt_deg,
+            ac_capacity_kw, system_scale, wash_cost_inr, clean_baseline_pr,
+            commissioning_year
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(plant_id) DO UPDATE SET
+            site_name = excluded.site_name,
+            city = excluded.city,
+            lat = excluded.lat,
+            lon = excluded.lon,
+            tilt_deg = excluded.tilt_deg,
+            ac_capacity_kw = excluded.ac_capacity_kw,
+            system_scale = excluded.system_scale,
+            wash_cost_inr = excluded.wash_cost_inr,
+            clean_baseline_pr = excluded.clean_baseline_pr,
+            commissioning_year = excluded.commissioning_year
+        """,
+        (
+            req.plant_id,
+            site_name,
+            city_l,
+            lat,
+            lon,
+            tilt,
+            ac_kw,
+            req.system_scale,
+            wash_cost,
+            req.clean_baseline_pr,
+            req.commissioning_year,
+        ),
+    )
+    conn.commit()
+    conn.close()
+
+    res = _run_last_wash_backfill(
+        plant_id=req.plant_id,
+        last_wash_date=req.last_wash_date,
+        commissioning_year=req.commissioning_year,
+        clean_baseline_pr=req.clean_baseline_pr,
+        system_scale=req.system_scale,
+    )
+    res["site_name"] = site_name
+    res["city"] = city_l
+    res["wash_cost_inr"] = wash_cost
+    return res
+
+
+@app.post("/api/plants/{plant_id}/backfill-from-wash")
+def backfill_plant_from_wash(plant_id: str, req: LastWashBackfillRequest):
+    """
+    Runs immediate Day-1 Open-Meteo PM10/PM2.5/rain + pvlib.soiling.hsu + soiling_xgb.joblib
+    backfill for an existing plant starting from last_wash_date.
+    """
+    return _run_last_wash_backfill(
+        plant_id=plant_id,
+        last_wash_date=req.last_wash_date,
+        commissioning_year=req.commissioning_year,
+        clean_baseline_pr=req.clean_baseline_pr,
+        system_scale=req.system_scale,
+    )
 
 
 @app.post("/events/cleaned")
