@@ -1,4 +1,5 @@
 import os
+import sys
 import sqlite3
 import requests
 import numpy as np
@@ -11,12 +12,23 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from apscheduler.schedulers.background import BackgroundScheduler
 
+SRC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
+if SRC_DIR not in sys.path:
+    sys.path.insert(0, SRC_DIR)
+
+try:
+    import train_soiling_model as tsm
+except Exception as exc:
+    print(f"[WARN] Could not import train_soiling_model from {SRC_DIR}: {exc}")
+    tsm = None
+
 # ==========================================
 # 1. CONFIGURATION & DATABASE SETUP
 # ==========================================
 DB_PATH = "data/soiling_telemetry.db"
 DATASET_CSV = "data/processed/multicity_soiling_dataset.csv"
 MODEL_PATH = "models/soiling_xgb.joblib"
+SOILING_XGB_MODEL = None
 
 # Optional Notification Credentials (set in PowerShell via $env:TELEGRAM_BOT_TOKEN="..." etc.)
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
@@ -179,9 +191,31 @@ def scheduled_daily_audit():
 scheduler = BackgroundScheduler()
 
 
+def load_xgb_model_safe():
+    """Loads models/soiling_xgb.joblib once on startup; returns None on failure."""
+    global SOILING_XGB_MODEL
+    if SOILING_XGB_MODEL is not None:
+        return SOILING_XGB_MODEL
+    if tsm is not None and os.path.exists(MODEL_PATH):
+        try:
+            SOILING_XGB_MODEL = tsm.load_model(MODEL_PATH)
+            print(f"Loaded XGBoost soiling model from {MODEL_PATH}.")
+        except Exception as exc:
+            print(f"[WARN] Failed to load {MODEL_PATH}: {exc}. Using Physics State Forecaster.")
+            SOILING_XGB_MODEL = None
+    return SOILING_XGB_MODEL
+
+
+def active_forecaster_name(site_id: Optional[str] = None) -> str:
+    if (site_id is None or site_id == "utility_3mw_plant_01") and SOILING_XGB_MODEL is not None:
+        return "XGBoost Soiling Forecaster"
+    return "Physics State Forecaster"
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    load_xgb_model_safe()
     scheduler.add_job(scheduled_daily_audit, "interval", hours=24, id="daily_soiling_audit")
     scheduler.start()
     print("Database initialized & APScheduler started.")
@@ -490,6 +524,7 @@ def _compute_site_status(site_id: str, tariff_inr_per_kwh: float = 6.5, system_s
         "last_24h_lost_kwh": daily_energy_loss_kwh,
         "daily_revenue_loss_inr": daily_revenue_loss_inr,
         "wash_cost_inr": scale_to_wash_cost_inr(system_scale, site_id=site_id),
+        "model_source": active_forecaster_name(site_id),
         "latest_pm10_ugm3": latest["pm10_ugm3"],
         "latest_dust_ugm3": latest["dust_ugm3"],
         "status_badge": "Clean" if soiling_pct < 4.0 else ("Moderate" if soiling_pct < 9.0 else "Action Needed"),
@@ -507,7 +542,13 @@ CITY_COORDS = {
 }
 
 
-def _build_winter_fallback_weather(start_ts: pd.Timestamp, horizon_days: int = 14) -> pd.DataFrame:
+def _build_winter_fallback_weather(
+    start_ts: pd.Timestamp,
+    horizon_days: int = 14,
+    live_pm10: float = 92.0,
+    live_pm25: float = 38.6,
+    live_dust: float = 44.0,
+) -> pd.DataFrame:
     """Climatology fallback for Jodhpur winter clear-sky forecast if Open-Meteo is offline."""
     start_hour = start_ts.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
     times = pd.date_range(start=start_hour, periods=horizon_days * 24, freq="1h")
@@ -515,14 +556,21 @@ def _build_winter_fallback_weather(start_ts: pd.Timestamp, horizon_days: int = 1
     solar_arc = np.maximum(0.0, np.sin(np.pi * (hrs - 6.75) / 10.75))
     ghi = np.where((hrs >= 7) & (hrs <= 17), 680.0 * (solar_arc ** 1.25), 0.0)
     rh = 52.0 + 26.0 * np.cos(2.0 * np.pi * (hrs - 6.0) / 24.0)
-    pm10 = 92.0 + 38.0 * np.sin(2.0 * np.pi * (hrs - 8.0) / 24.0)
-    dust = pm10 * 0.48
+    pm10_base = float(live_pm10) if live_pm10 > 0 else 92.0
+    pm25_base = float(live_pm25) if live_pm25 > 0 else pm10_base * 0.42
+    dust_base = float(live_dust) if live_dust > 0 else pm10_base * 0.48
+    pm10 = pm10_base + 24.0 * np.sin(2.0 * np.pi * (hrs - 8.0) / 24.0)
+    pm25 = pm25_base + 10.0 * np.sin(2.0 * np.pi * (hrs - 8.0) / 24.0)
+    dust = dust_base + 11.0 * np.sin(2.0 * np.pi * (hrs - 8.0) / 24.0)
+    wind = 7.5 + 4.5 * np.sin(2.0 * np.pi * (hrs - 10.0) / 24.0)
     return pd.DataFrame(
         {
             "shortwave_radiation": ghi,
             "precipitation": np.zeros_like(ghi),
             "relative_humidity_2m": np.clip(rh, 25.0, 88.0),
+            "wind_speed_10m": np.clip(wind, 2.5, 22.0),
             "pm10": np.clip(pm10, 45.0, 155.0),
+            "pm2_5": np.clip(pm25, 18.0, 80.0),
             "dust": np.clip(dust, 18.0, 80.0),
         },
         index=times,
@@ -549,19 +597,28 @@ def _fetch_live_14d_weather(
     horizon_days: int = 14,
     site_id: Optional[str] = None,
     fallback_start: Optional[pd.Timestamp] = None,
+    live_pm10: float = 55.0,
+    live_pm25: Optional[float] = None,
+    live_dust: float = 25.0,
 ) -> pd.DataFrame:
     """Fetches real 14-day weather + 5-day air quality forecast from Open-Meteo for live plant sites."""
     site_cfg = SITE_CALIBRATIONS.get(site_id) if site_id else None
     lat, lon = (site_cfg["lat"], site_cfg["lon"]) if site_cfg else CITY_COORDS.get(city, (26.2389, 73.0243))
+    fetch_days = max(horizon_days, 15)
+    resolved_pm10 = float(live_pm10) if live_pm10 and live_pm10 > 0 else 55.0
+    resolved_pm25 = float(live_pm25) if live_pm25 and live_pm25 > 0 else round(resolved_pm10 * 0.42, 2)
+    resolved_dust = float(live_dust) if live_dust and live_dust > 0 else 25.0
+
     w_url = (
         f"https://api.open-meteo.com/v1/forecast"
-        f"?latitude={lat}&longitude={lon}&forecast_days={horizon_days}"
-        f"&hourly=shortwave_radiation,precipitation,relative_humidity_2m&timezone=auto"
+        f"?latitude={lat}&longitude={lon}&forecast_days={fetch_days}"
+        f"&hourly=shortwave_radiation,precipitation,relative_humidity_2m,wind_speed_10m"
+        f"&wind_speed_unit=kmh&timezone=auto"
     )
     aq_url = (
         f"https://air-quality-api.open-meteo.com/v1/air-quality"
         f"?latitude={lat}&longitude={lon}&forecast_days=5"
-        f"&hourly=pm10,dust&timezone=auto"
+        f"&hourly=pm10,pm2_5,dust&timezone=auto"
     )
     try:
         w_data = requests.get(w_url, timeout=10).json()["hourly"]
@@ -576,13 +633,52 @@ def _fetch_live_14d_weather(
         df_aq = df_aq.set_index("time")
 
         merged = df_w.join(df_aq, how="left")
-        merged["pm10"] = merged["pm10"].ffill().fillna(55.0)
-        merged["dust"] = merged["dust"].ffill().fillna(25.0)
+        merged["shortwave_radiation"] = merged["shortwave_radiation"].fillna(0.0)
+        merged["precipitation"] = merged["precipitation"].fillna(0.0)
+        merged["relative_humidity_2m"] = merged["relative_humidity_2m"].ffill().bfill().fillna(45.0)
+        merged["wind_speed_10m"] = merged["wind_speed_10m"].ffill().bfill().fillna(10.0)
+        merged["pm10"] = merged["pm10"].ffill().bfill().fillna(resolved_pm10)
+        merged["pm2_5"] = merged["pm2_5"].ffill().bfill().fillna(resolved_pm25)
+        merged["dust"] = merged["dust"].ffill().bfill().fillna(resolved_dust)
     except Exception:
-        merged = _build_winter_fallback_weather(fallback_start or pd.Timestamp.now(), horizon_days=horizon_days)
+        merged = _build_winter_fallback_weather(
+            fallback_start or pd.Timestamp.now(),
+            horizon_days=fetch_days,
+            live_pm10=resolved_pm10,
+            live_pm25=resolved_pm25,
+            live_dust=resolved_dust,
+        )
 
     merged["clean_power_kw"] = _apply_clean_power_calibration(merged, site_cfg)
     return merged
+
+
+def _days_since_last_wash(conn, site_id: str, latest_ts_str: str) -> int:
+    """Computes whole days elapsed since the latest manual wash or >= 2.0 mm washing rain."""
+    current_date = pd.to_datetime(latest_ts_str).date()
+    last_wash_ts = _get_last_wash_ts(conn, site_id, latest_ts_str)
+    last_wash_date = pd.to_datetime(last_wash_ts).date() if last_wash_ts else None
+
+    rain_rows = conn.execute(
+        """
+        SELECT substr(timestamp, 1, 10) AS d, SUM(precipitation_mm) AS rain_mm
+        FROM telemetry
+        WHERE site_id = ? AND timestamp <= ?
+        GROUP BY substr(timestamp, 1, 10)
+        HAVING SUM(precipitation_mm) >= 2.0
+        ORDER BY d DESC
+        LIMIT 1
+        """,
+        (site_id, latest_ts_str),
+    ).fetchall()
+    if rain_rows:
+        rain_date = pd.to_datetime(rain_rows[0]["d"]).date()
+        if last_wash_date is None or rain_date > last_wash_date:
+            last_wash_date = rain_date
+
+    if last_wash_date is None:
+        return 0
+    return max(0, (current_date - last_wash_date).days)
 
 
 def _generate_14d_projection(site_id: str, horizon_days: int = 14, system_scale: float = 1.0):
@@ -604,6 +700,7 @@ def _generate_14d_projection(site_id: str, horizon_days: int = 14, system_scale:
         """,
         (site_id,),
     ).fetchone()
+    days_since_wash = _days_since_last_wash(conn, site_id, latest["timestamp"])
     conn.close()
 
     site_cfg = SITE_CALIBRATIONS.get(site_id)
@@ -617,65 +714,137 @@ def _generate_14d_projection(site_id: str, horizon_days: int = 14, system_scale:
     )
     tilt = site_cfg["tilt_deg"] if site_cfg else CITY_TILTS.get(city, 23.0)
     tilt_factor = np.cos(np.deg2rad(tilt))
+    live_pm10 = float(latest["pm10_ugm3"])
+    live_dust = float(latest["dust_ugm3"])
+    live_pm25 = round(live_pm10 * 0.42, 2)
 
     future_slice = pd.DataFrame()
     if os.path.exists(DATASET_CSV):
         df = pd.read_csv(DATASET_CSV, index_col="time", parse_dates=True)
-        future_slice = df[(df["city"] == city) & (df.index > current_ts)].iloc[: horizon_days * 24].copy()
+        future_slice = df[(df["city"] == city) & (df.index > current_ts)].iloc[: 14 * 24].copy()
 
     # Automatically switch to live Open-Meteo 14-day forecast if site timestamp is live/current
     if future_slice.empty:
         live_df = _fetch_live_14d_weather(
             city=city,
-            horizon_days=horizon_days,
+            horizon_days=15,
             site_id=site_id,
             fallback_start=current_ts,
+            live_pm10=live_pm10,
+            live_pm25=live_pm25,
+            live_dust=live_dust,
         )
-        future_slice = live_df[live_df.index > current_ts].iloc[: horizon_days * 24].copy()
+        next_day_start = current_ts.normalize() + timedelta(days=1)
+        future_slice = live_df[live_df.index >= next_day_start].iloc[: 14 * 24].copy()
+        if len(future_slice) < 14 * 24:
+            future_slice = live_df[live_df.index > current_ts].iloc[: 14 * 24].copy()
         if future_slice.empty:
-            future_slice = _build_winter_fallback_weather(current_ts, horizon_days=horizon_days)
+            future_slice = _build_winter_fallback_weather(
+                current_ts,
+                horizon_days=14,
+                live_pm10=live_pm10,
+                live_pm25=live_pm25,
+                live_dust=live_dust,
+            )
             future_slice["clean_power_kw"] = _apply_clean_power_calibration(future_slice, site_cfg)
 
     if future_slice.empty:
         raise HTTPException(status_code=400, detail="Unable to load future weather horizon.")
+
+    if "wind_speed_10m" not in future_slice.columns:
+        future_slice["wind_speed_10m"] = 10.0
+    if "pm2_5" not in future_slice.columns:
+        future_slice["pm2_5"] = future_slice["pm10"] * 0.42
 
     future_slice["scaled_clean_kw"] = future_slice["clean_power_kw"] * system_scale
     daily_future = future_slice.resample("D").agg(
         clean_kwh=("scaled_clean_kw", "sum"),
         precip_mm=("precipitation", "sum"),
         pm10=("pm10", "mean"),
+        pm2_5=("pm2_5", "mean"),
         dust=("dust", "mean"),
+        wind_max=("wind_speed_10m", "max"),
         rh=("relative_humidity_2m", "mean"),
-    ).iloc[:horizon_days]
+    ).iloc[:14]
 
-    model_source = "xgboost_ml_forecaster" if os.path.exists(MODEL_PATH) else "physics_state_forecaster"
+    morning_rh = future_slice["relative_humidity_2m"].between_time("06:00", "09:59").resample("D").mean()
+    daily_future["morning_rh"] = morning_rh.reindex(daily_future.index).fillna(daily_future["rh"]).fillna(45.0)
+    daily_future["pm10"] = daily_future["pm10"].ffill().bfill().fillna(live_pm10)
+    daily_future["pm2_5"] = daily_future["pm2_5"].ffill().bfill().fillna(live_pm25)
+    daily_future["dust"] = daily_future["dust"].ffill().bfill().fillna(live_dust)
+    daily_future["wind_max"] = daily_future["wind_max"].ffill().bfill().fillna(10.0)
+    daily_future["precip_mm"] = daily_future["precip_mm"].fillna(0.0)
+
+    xgb_model = load_xgb_model_safe() if site_id == "utility_3mw_plant_01" else None
+    xgb_curve = None
+    model_source = "Physics State Forecaster"
+
+    if xgb_model is not None and tsm is not None and len(daily_future) == 14:
+        try:
+            forecast_df = pd.DataFrame(
+                {
+                    "date": daily_future.index,
+                    "pm10_ugm3": daily_future["pm10"].to_numpy(dtype=float),
+                    "pm2_5_ugm3": daily_future["pm2_5"].to_numpy(dtype=float),
+                    "rain_mm": daily_future["precip_mm"].to_numpy(dtype=float),
+                    "wind_speed_kmh": daily_future["wind_max"].to_numpy(dtype=float),
+                    "humidity_pct": daily_future["morning_rh"].to_numpy(dtype=float),
+                }
+            )
+            xgb_curve = tsm.predict_14_days(
+                round(current_loss * 100.0, 4),
+                days_since_wash,
+                forecast_df,
+                model=xgb_model,
+            )
+            model_source = "XGBoost Soiling Forecaster"
+        except Exception as exc:
+            print(f"[WARN] XGBoost inference failed for {site_id}: {exc}. Falling back to Physics State Forecaster.")
+            xgb_curve = None
+            model_source = "Physics State Forecaster"
 
     forecast_days = []
-    loss = current_loss
+    if xgb_curve is not None:
+        for idx, (dt, row) in enumerate(daily_future.iloc[:horizon_days].iterrows()):
+            loss = float(xgb_curve[idx]) / 100.0
+            rain_wash = bool(row["precip_mm"] >= 2.0)
+            lost_kwh = row["clean_kwh"] * max(0.0, loss - 0.002)
+            forecast_days.append(
+                {
+                    "date": dt.strftime("%Y-%m-%d"),
+                    "predicted_soiling_pct": round(loss * 100, 2),
+                    "expected_clean_kwh": round(float(row["clean_kwh"]), 2),
+                    "predicted_lost_kwh": round(float(max(0.0, lost_kwh)), 2),
+                    "forecast_rain_mm": round(float(row["precip_mm"]), 1),
+                    "forecast_pm10": round(float(row["pm10"]), 1),
+                    "natural_rain_wash": rain_wash,
+                }
+            )
+    else:
+        loss = current_loss
+        for dt, row in daily_future.iloc[:horizon_days].iterrows():
+            if row["precip_mm"] >= 5.0:
+                loss = 0.002
+                rain_wash = True
+            else:
+                eff_part = 0.7 * row["dust"] + 0.3 * row["pm10"]
+                dew_mult = 1.35 if row["rh"] >= 80.0 else 1.0
+                daily_dep = 2.6e-6 * 24.0 * eff_part * tilt_factor * dew_mult
+                loss = min(0.35, loss + daily_dep)
+                rain_wash = False
 
-    for dt, row in daily_future.iterrows():
-        if row["precip_mm"] >= 5.0:
-            loss = 0.002
-            rain_wash = True
-        else:
-            eff_part = 0.7 * row["dust"] + 0.3 * row["pm10"]
-            dew_mult = 1.35 if row["rh"] >= 80.0 else 1.0
-            daily_dep = 2.6e-6 * 24.0 * eff_part * tilt_factor * dew_mult
-            loss = min(0.35, loss + daily_dep)
-            rain_wash = False
-
-        lost_kwh = row["clean_kwh"] * (loss - 0.002)
-        forecast_days.append(
-            {
-                "date": dt.strftime("%Y-%m-%d"),
-                "predicted_soiling_pct": round(loss * 100, 2),
-                "expected_clean_kwh": round(float(row["clean_kwh"]), 2),
-                "predicted_lost_kwh": round(float(max(0.0, lost_kwh)), 2),
-                "forecast_rain_mm": round(float(row["precip_mm"]), 1),
-                "forecast_pm10": round(float(row["pm10"]), 1),
-                "natural_rain_wash": rain_wash,
-            }
-        )
+            lost_kwh = row["clean_kwh"] * (loss - 0.002)
+            forecast_days.append(
+                {
+                    "date": dt.strftime("%Y-%m-%d"),
+                    "predicted_soiling_pct": round(loss * 100, 2),
+                    "expected_clean_kwh": round(float(row["clean_kwh"]), 2),
+                    "predicted_lost_kwh": round(float(max(0.0, lost_kwh)), 2),
+                    "forecast_rain_mm": round(float(row["precip_mm"]), 1),
+                    "forecast_pm10": round(float(row["pm10"]), 1),
+                    "natural_rain_wash": rain_wash,
+                }
+            )
 
     return {
         "site_id": site_id,
@@ -740,6 +909,7 @@ def _compute_recommendation(
     return {
         "site_id": site_id,
         "city": forecast["city"],
+        "model_source": forecast["model_source"],
         "recommendation": action,
         "recommended_date": recommended_date,
         "estimated_net_savings_inr": round(max(0.0, net_savings_inr), 2),
@@ -757,7 +927,8 @@ def _compute_recommendation(
 def health_check():
     return {
         "status": "online",
-        "ml_model_loaded": os.path.exists(MODEL_PATH),
+        "ml_model_loaded": SOILING_XGB_MODEL is not None,
+        "forecaster": active_forecaster_name(),
         "telegram_configured": bool(TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID),
         "whatsapp_configured": bool(TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN and TWILIO_WHATSAPP_TO),
     }

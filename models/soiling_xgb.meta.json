@@ -1,0 +1,98 @@
+{
+  "model_file": "models\\soiling_xgb.joblib",
+  "synthetic_smoke_test": false,
+  "location": {
+    "latitude": 26.2389,
+    "longitude": 73.0243,
+    "tilt_deg": 26.0
+  },
+  "data_window": {
+    "first_hour": "2024-12-09 00:00:00",
+    "last_hour": "2026-12-09 23:00:00"
+  },
+  "labels": "pvlib.soiling.hsu model output, NOT measured inverter data",
+  "wash_rain_mm": 2.0,
+  "rain_accum_period": "1 days 00:00:00",
+  "contract_columns": [
+    "current_soiling_loss_pct",
+    "days_since_last_wash",
+    "pm10_ugm3",
+    "pm2_5_ugm3",
+    "rain_mm",
+    "wind_speed_kmh",
+    "humidity_pct",
+    "horizon_day"
+  ],
+  "rows": {
+    "total": 10038,
+    "train": 7917,
+    "test": 2016
+  },
+  "split_cutoff": "2026-07-05",
+  "refit_on_all_rows": false,
+  "test_metrics_pct_points": {
+    "Day 1": {
+      "model": {
+        "mae": 0.1319,
+        "rmse": 0.5421
+      },
+      "persistence": {
+        "mae": 0.1684,
+        "rmse": 0.5651
+      },
+      "linear_drift": {
+        "mae": 0.1731,
+        "rmse": 0.5738
+      }
+    },
+    "Day 7": {
+      "model": {
+        "mae": 0.133,
+        "rmse": 0.4505
+      },
+      "persistence": {
+        "mae": 0.9391,
+        "rmse": 1.5803
+      },
+      "linear_drift": {
+        "mae": 1.0701,
+        "rmse": 1.7378
+      }
+    },
+    "Day 14": {
+      "model": {
+        "mae": 0.1645,
+        "rmse": 0.4617
+      },
+      "persistence": {
+        "mae": 1.3045,
+        "rmse": 1.8416
+      },
+      "linear_drift": {
+        "mae": 1.8157,
+        "rmse": 2.4441
+      }
+    },
+    "All": {
+      "model": {
+        "mae": 0.1423,
+        "rmse": 0.4695
+      },
+      "persistence": {
+        "mae": 0.8893,
+        "rmse": 1.523
+      },
+      "linear_drift": {
+        "mae": 1.0821,
+        "rmse": 1.788
+      }
+    }
+  },
+  "versions": {
+    "python": "3.14.0",
+    "scikit_learn": "1.9.1",
+    "xgboost": "3.4.1",
+    "pandas": "3.1.2",
+    "numpy": "2.5.5"
+  }
+}
