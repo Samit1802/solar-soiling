@@ -39,7 +39,7 @@ CITY_TILTS = {
 # Site-specific hardware & digital-twin calibration profiles
 SITE_CALIBRATIONS = {
     "utility_3mw_plant_01": {
-        "site_name": "Mehriya Green Energy Pvt Ltd — 3 MW Jodhpur",
+        "site_name": "3MW real site",
         "city": "jodhpur",
         "lat": 26.2389,
         "lon": 73.0243,
@@ -63,7 +63,7 @@ SITE_CALIBRATIONS = {
         "winter_clean_base_kw": round(2120.0 / 600.0, 4),  # 3.5333 kW on 5 kW base unit
         "winter_ghi_ref_wm2": 680.0,
         "initial_wash_at": "2026-10-25T18:00:00",
-        "initial_wash_notes": "Field array wash — Mehriya Green Energy Pvt Ltd (3 MW Jodhpur)",
+        "initial_wash_notes": "Field array wash — 3MW real site (Jodhpur)",
     }
 }
 
@@ -133,6 +133,14 @@ def init_db():
                 (cfg["wash_cost_inr"], sid, cfg["wash_cost_inr"]),
             )
         if cfg.get("initial_wash_at"):
+            conn.execute(
+                """
+                UPDATE cleaning_events
+                SET notes = ?
+                WHERE site_id = ? AND notes LIKE '%Mehriya%'
+                """,
+                (cfg["initial_wash_notes"], sid),
+            )
             existing_wash = conn.execute(
                 "SELECT 1 FROM cleaning_events WHERE site_id = ? LIMIT 1",
                 (sid,),

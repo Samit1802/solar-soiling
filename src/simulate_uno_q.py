@@ -2,7 +2,7 @@
 Arduino Uno Q (4GB) Hardware-in-the-Loop Edge Simulator
 ======================================================
 Models the dual-brain Arduino Uno Q architecture for the 3 MW Jodhpur solar plant
-("Mehriya Green Energy Pvt Ltd — 3 MW Jodhpur", site_id='utility_3mw_plant_01'):
+("3MW real site", site_id='utility_3mw_plant_01'):
 
   Plant & Inverter Fleet Hardware:
     - Location: Jodhpur (lat=26.2389, lon=73.0243, tilt=25°)
@@ -52,7 +52,7 @@ from pvlib.temperature import TEMPERATURE_MODEL_PARAMETERS
 # 1. PLANT, INVERTER FLEET & UNO Q HARDWARE CONSTANTS
 # ==============================================================================
 SITE_ID = "utility_3mw_plant_01"
-PLANT_NAME = "Mehriya Green Energy Pvt Ltd — 3 MW Jodhpur"
+PLANT_NAME = "3MW real site"
 CITY = "jodhpur"
 LAT = 26.2389
 LON = 73.0243
@@ -267,7 +267,7 @@ class ArduinoRouterBridge:
 # ==============================================================================
 class JodhpurDigitalTwin:
     """
-    Calibrated pvlib Digital Twin for Mehriya Green Energy Pvt Ltd — 3 MW Jodhpur:
+    Calibrated pvlib Digital Twin for 3MW real site (Jodhpur):
       - Coordinates: lat=26.2389, lon=73.0243, alt=231m, tilt=25°
       - Fleet: 9 x Solplanet ASW350K-HT (3,150 kW AC nameplate)
       - Observed winter MPPT window: 06:45 to 17:45 IST

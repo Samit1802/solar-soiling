@@ -84,14 +84,14 @@ header {
   letter-spacing: -0.8px;
 }
 .brand b,
-.brand svg,
 .gold {
   color: var(--gold);
 }
-.brand svg {
-  width: 32px;
-  height: 32px;
-  fill: var(--gold);
+.brand-logo {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  filter: drop-shadow(0 4px 12px rgba(255, 181, 64, 0.2));
 }
 .green {
   color: var(--green);
