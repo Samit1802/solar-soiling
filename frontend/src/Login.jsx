@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Eye,
   EyeOff,
   AlertCircle,
   Sparkles,
   Loader2,
+  SunMedium,
+  Cpu,
 } from "lucide-react";
 import solarHeroImg from "./assets/solar-hero.jpg";
 
@@ -59,6 +61,98 @@ export function Login({ onAuthenticated }) {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
+  const stageRef = useRef(null);
+  const cardRef = useRef(null);
+  const motionRef = useRef({
+    enabled: false,
+    tx: 0,
+    ty: 0,
+    cx: 0,
+    cy: 0,
+    bgTx: 0,
+    bgTy: 0,
+    bgCx: 0,
+    bgCy: 0,
+    gx: 78,
+    gy: 20,
+    tgx: 78,
+    tgy: 20,
+    rafId: 0,
+  });
+
+  useEffect(() => {
+    const canTilt =
+      window.matchMedia("(hover: hover) and (pointer: fine)").matches &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const state = motionRef.current;
+    state.enabled = canTilt;
+    if (!canTilt) return undefined;
+
+    function tick() {
+      const k = 0.12;
+      state.cx += (state.tx - state.cx) * k;
+      state.cy += (state.ty - state.cy) * k;
+      state.bgCx += (state.bgTx - state.bgCx) * k;
+      state.bgCy += (state.bgTy - state.bgCy) * k;
+      state.gx += (state.tgx - state.gx) * k;
+      state.gy += (state.tgy - state.gy) * k;
+
+      const stage = stageRef.current;
+      const card = cardRef.current;
+      if (stage) {
+        stage.style.setProperty("--bg-x", `${state.bgCx.toFixed(2)}px`);
+        stage.style.setProperty("--bg-y", `${state.bgCy.toFixed(2)}px`);
+        stage.style.setProperty("--float-x", `${(-state.bgCx * 0.7).toFixed(2)}px`);
+        stage.style.setProperty("--float-y", `${(-state.bgCy * 0.7).toFixed(2)}px`);
+      }
+      if (card) {
+        card.style.setProperty("--tilt-x", `${state.cx.toFixed(3)}deg`);
+        card.style.setProperty("--tilt-y", `${state.cy.toFixed(3)}deg`);
+        card.style.setProperty("--glare-x", `${state.gx.toFixed(2)}%`);
+        card.style.setProperty("--glare-y", `${state.gy.toFixed(2)}%`);
+      }
+      state.rafId = window.requestAnimationFrame(tick);
+    }
+
+    state.rafId = window.requestAnimationFrame(tick);
+    return () => {
+      if (state.rafId) window.cancelAnimationFrame(state.rafId);
+    };
+  }, []);
+
+  function handlePointerMove(e) {
+    const state = motionRef.current;
+    if (!state.enabled) return;
+
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 800;
+    const nxView = (e.clientX / vw) * 2 - 1;
+    const nyView = (e.clientY / vh) * 2 - 1;
+    state.bgTx = -nxView * 14;
+    state.bgTy = -nyView * 10;
+
+    const card = cardRef.current;
+    if (card) {
+      const rect = card.getBoundingClientRect();
+      const relX = Math.max(-1.2, Math.min(1.2, ((e.clientX - rect.left) / rect.width) * 2 - 1));
+      const relY = Math.max(-1.2, Math.min(1.2, ((e.clientY - rect.top) / rect.height) * 2 - 1));
+      state.tx = Math.max(-7, Math.min(7, -relY * 5.8));
+      state.ty = Math.max(-7, Math.min(7, relX * 5.8));
+      state.tgx = Math.max(8, Math.min(92, ((e.clientX - rect.left) / rect.width) * 100));
+      state.tgy = Math.max(8, Math.min(92, ((e.clientY - rect.top) / rect.height) * 100));
+    }
+  }
+
+  function handlePointerLeave() {
+    const state = motionRef.current;
+    state.tx = 0;
+    state.ty = 0;
+    state.bgTx = 0;
+    state.bgTy = 0;
+    state.tgx = 78;
+    state.tgy = 20;
+  }
+
   function switchMode(nextMode) {
     setMode(nextMode);
     setErrorMsg("");
@@ -107,157 +201,184 @@ export function Login({ onAuthenticated }) {
   }
 
   return (
-    <div className="solar-auth-page" aria-label="SolarClean AI Authentication">
-      <section
-        className="solar-hero"
-        style={{ backgroundImage: `url(${solarHeroImg})` }}
-      >
-        <div className="solar-hero-overlay" />
-        <div className="solar-hero-inner wrap">
-          <nav className="solar-nav flex items-center justify-between gap-4" aria-label="Primary">
-            <div className="solar-wordmark flex items-center gap-2.5">
-              <SolarCleanLogo />
-              <span>
-                SolarClean <b>AI</b>
-              </span>
-            </div>
+    <div
+      ref={stageRef}
+      className="glass-stage"
+      aria-label="SolarClean AI Authentication"
+      onMouseMove={handlePointerMove}
+      onMouseLeave={handlePointerLeave}
+    >
+      <div className="glass-bg-layer" aria-hidden="true">
+        <img
+          src={solarHeroImg}
+          alt=""
+          className="glass-bg-img object-cover"
+        />
+        <div className="glass-bg-vignette" />
+      </div>
 
-            <div className="solar-nav-links hidden md:flex items-center gap-7">
-              <span title="Clean-sky pvlib & inverter physics digital twin">
-                Digital Twin
-              </span>
-              <span title="Open-Meteo + XGBoost 14-day dust accumulation forecast">
-                14-Day Forecast
-              </span>
-              <span title="Economically optimal array wash scheduling & INR net savings">
-                Wash ROI
-              </span>
-            </div>
+      <div className="glass-shell wrap">
+        <header className="glass-topbar flex items-center justify-between gap-4">
+          <div className="solar-wordmark flex items-center gap-2.5">
+            <SolarCleanLogo />
+            <span>
+              SolarClean <b>AI</b>
+            </span>
+          </div>
 
+          <div className="glass-mode-pill" role="tablist" aria-label="Authentication mode">
             <button
               type="button"
-              className="solar-nav-cta"
-              onClick={() => switchMode(mode === "login" ? "register" : "login")}
+              role="tab"
+              aria-selected={mode === "login"}
+              className={mode === "login" ? "active" : ""}
+              onClick={() => switchMode("login")}
             >
-              {mode === "login" ? "Create Account" : "Sign In"}
+              Sign In
             </button>
-          </nav>
-
-          <div className="solar-hero-copy">
-            <h1>SOLAR INTELLIGENCE TO MAXIMIZE EVERY MEGAWATT</h1>
-            <p>Clean-sky digital twin &amp; predictive soiling analytics</p>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "register"}
+              className={mode === "register" ? "active" : ""}
+              onClick={() => switchMode("register")}
+            >
+              Create Account
+            </button>
           </div>
-        </div>
-      </section>
+        </header>
 
-      <main className="solar-lower">
-        <div className="wrap flex flex-col items-center">
-          <section
-            className="solar-login-card -mt-24"
-            aria-labelledby="auth-card-heading"
-          >
-            <h2 id="auth-card-heading" className="solar-card-title">
-              {mode === "login" ? "PLANT OPERATOR LOGIN" : "CREATE PLANT ACCOUNT"}
-            </h2>
-
-            <form className="solar-card-form" onSubmit={handleSubmit}>
-              {mode === "register" && (
-                <label className="solar-pill-field">
-                  <span>Full Name</span>
-                  <input
-                    type="text"
-                    required
-                    minLength={2}
-                    autoComplete="name"
-                    placeholder="Plant Operator Name"
-                    className="solar-pill-input"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                  />
-                </label>
-              )}
-
-              <label className="solar-pill-field">
-                <span>Email Address</span>
-                <input
-                  type="email"
-                  required
-                  autoComplete="email"
-                  placeholder="operator@solarclean.ai"
-                  className="solar-pill-input"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-              </label>
-
-              <label className="solar-pill-field">
-                <span>Password</span>
-                <div className="solar-pill-pw-wrap">
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    required
-                    minLength={mode === "register" ? 6 : 1}
-                    autoComplete={mode === "login" ? "current-password" : "new-password"}
-                    placeholder={mode === "register" ? "Minimum 6 characters" : "Enter password"}
-                    className="solar-pill-input solar-pill-input-pw"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                  <button
-                    type="button"
-                    className="solar-pw-toggle"
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                    onClick={() => setShowPassword((v) => !v)}
-                  >
-                    {showPassword ? <EyeOff /> : <Eye />}
-                  </button>
-                </div>
-              </label>
-
-              {errorMsg && (
-                <div className="solar-auth-error" role="alert">
-                  <AlertCircle />
-                  <span>{errorMsg}</span>
-                </div>
-              )}
-
-              <button
-                type="submit"
-                className="solar-submit-pill"
-                disabled={loading}
-              >
-                {loading && <Loader2 className="animate-spin" />}
-                <span>
-                  {loading
-                    ? mode === "login"
-                      ? "SIGNING IN..."
-                      : "CREATING ACCOUNT..."
-                    : mode === "login"
-                      ? "SIGN IN TO DASHBOARD"
-                      : "CREATE PLANT ACCOUNT"}
-                </span>
-              </button>
-            </form>
-
-            {import.meta.env.DEV && (
-              <div className="solar-dev-wrap">
-                <button
-                  type="button"
-                  className="solar-dev-quickfill"
-                  onClick={quickFillAdmin}
-                >
-                  <Sparkles />
-                  Demo / Admin Quick Fill
-                </button>
+        <main className="glass-center">
+          <div className="glass-hero-copy">
+            <div className="glass-float-badges" aria-hidden="true">
+              <div className="glass-badge glass-badge-one">
+                <SunMedium />
+                <span>3.0 MW Digital Twin</span>
               </div>
-            )}
-          </section>
+              <div className="glass-badge glass-badge-two">
+                <Cpu />
+                <span>99.8% XGBoost Accuracy</span>
+              </div>
+            </div>
 
-          <footer className="solar-footer">
-            SolarClean AI &bull; Utility PV Telemetry &amp; Wash Optimization
-          </footer>
-        </div>
-      </main>
+            <h1>SOLAR INTELLIGENCE TO MAXIMIZE EVERY MEGAWATT</h1>
+            <p>
+              Clean-sky digital twin &amp; predictive soiling analytics engineered for golden-hour to peak utility arrays.
+            </p>
+          </div>
+
+          <div className="glass-card-perspective">
+            <section
+              ref={cardRef}
+              className="glass-card"
+              aria-labelledby="glass-auth-heading"
+            >
+              <div className="glass-glare" aria-hidden="true" />
+              <div className="glass-card-content">
+                <h2 id="glass-auth-heading" className="glass-card-title">
+                  {mode === "login" ? "PLANT OPERATOR LOGIN" : "CREATE PLANT ACCOUNT"}
+                </h2>
+
+                <form className="glass-card-form" onSubmit={handleSubmit}>
+                  {mode === "register" && (
+                    <label className="glass-pill-field">
+                      <span>Full Name</span>
+                      <input
+                        type="text"
+                        required
+                        minLength={2}
+                        autoComplete="name"
+                        placeholder="Plant Operator Name"
+                        className="glass-pill-input"
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                      />
+                    </label>
+                  )}
+
+                  <label className="glass-pill-field">
+                    <span>Email Address</span>
+                    <input
+                      type="email"
+                      required
+                      autoComplete="email"
+                      placeholder="operator@solarclean.ai"
+                      className="glass-pill-input"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                    />
+                  </label>
+
+                  <label className="glass-pill-field">
+                    <span>Password</span>
+                    <div className="glass-pill-pw-wrap">
+                      <input
+                        type={showPassword ? "text" : "password"}
+                        required
+                        minLength={mode === "register" ? 6 : 1}
+                        autoComplete={mode === "login" ? "current-password" : "new-password"}
+                        placeholder={mode === "register" ? "Minimum 6 characters" : "Enter password"}
+                        className="glass-pill-input glass-pill-input-pw"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="glass-pw-toggle"
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                        onClick={() => setShowPassword((v) => !v)}
+                      >
+                        {showPassword ? <EyeOff /> : <Eye />}
+                      </button>
+                    </div>
+                  </label>
+
+                  {errorMsg && (
+                    <div className="glass-auth-error" role="alert">
+                      <AlertCircle />
+                      <span>{errorMsg}</span>
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    className="glass-submit-pill"
+                    disabled={loading}
+                  >
+                    {loading && <Loader2 className="animate-spin" />}
+                    <span>
+                      {loading
+                        ? mode === "login"
+                          ? "SIGNING IN..."
+                          : "CREATING ACCOUNT..."
+                        : mode === "login"
+                          ? "SIGN IN TO DASHBOARD"
+                          : "CREATE PLANT ACCOUNT"}
+                    </span>
+                  </button>
+                </form>
+
+                {import.meta.env.DEV && (
+                  <div className="glass-dev-wrap">
+                    <button
+                      type="button"
+                      className="glass-dev-quickfill"
+                      onClick={quickFillAdmin}
+                    >
+                      <Sparkles />
+                      Demo / Admin Quick Fill
+                    </button>
+                  </div>
+                )}
+              </div>
+            </section>
+          </div>
+        </main>
+
+        <footer className="glass-footer">
+          SolarClean AI &bull; Utility PV Telemetry &amp; Wash Optimization
+        </footer>
+      </div>
     </div>
   );
 }

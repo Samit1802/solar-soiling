@@ -880,182 +880,281 @@ main.wrap {
   color: var(--red);
   border-color: #ff778366;
 }
-.solar-auth-page {
+.glass-stage {
+  position: relative;
+  width: 100vw;
   min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  background: #0b1120;
+  background: #090d16;
   color: #f8fafc;
 }
-.solar-hero {
-  position: relative;
-  min-height: 410px;
-  height: 58vh;
-  max-height: 490px;
-  background-size: cover;
-  background-position: center 42%;
-  display: flex;
-  flex-direction: column;
+.glass-bg-layer {
+  position: fixed;
+  inset: -4%;
+  width: 108%;
+  height: 108%;
+  pointer-events: none;
+  z-index: 0;
+  transform: translate3d(var(--bg-x, 0px), var(--bg-y, 0px), 0) scale(1.03);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
 }
-.solar-hero-overlay {
+.glass-bg-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center center;
+  display: block;
+}
+.glass-bg-vignette {
   position: absolute;
   inset: 0;
   background:
+    radial-gradient(
+      ellipse 70% 70% at 24% 52%,
+      rgba(9, 13, 22, 0.56) 0%,
+      rgba(9, 13, 22, 0.22) 55%,
+      transparent 82%
+    ),
+    radial-gradient(
+      circle at 82% 24%,
+      rgba(255, 210, 120, 0.08) 0%,
+      transparent 48%
+    ),
     linear-gradient(
       180deg,
-      rgba(9, 13, 22, 0.78) 0%,
-      rgba(11, 17, 32, 0.42) 48%,
-      rgba(11, 17, 32, 0.86) 100%
-    ),
-    radial-gradient(circle at 72% 48%, rgba(245, 158, 11, 0.16), transparent 55%);
+      rgba(9, 13, 22, 0.36) 0%,
+      rgba(9, 13, 22, 0.04) 24%,
+      rgba(9, 13, 22, 0.08) 76%,
+      rgba(9, 13, 22, 0.44) 100%
+    );
 }
-.solar-hero-inner {
+.glass-shell {
   position: relative;
   z-index: 2;
   flex: 1;
+  min-height: 100%;
   display: flex;
   flex-direction: column;
-  padding-top: 18px;
-  padding-bottom: 108px;
+  justify-content: space-between;
+  padding: 20px 0 18px;
 }
-.solar-nav {
+.glass-topbar {
   width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 0;
 }
 .solar-wordmark {
   font-size: 18px;
   font-weight: 700;
   letter-spacing: -0.025em;
   color: #ffffff;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
 }
 .solar-wordmark b {
-  color: var(--gold);
+  color: #fbbf24;
   font-weight: 700;
 }
-.solar-nav-links {
-  font-size: 13px;
-  font-weight: 500;
-  color: rgba(241, 245, 252, 0.84);
-  letter-spacing: 0.01em;
-}
-.solar-nav-links span {
-  cursor: default;
-  transition: color 0.15s ease;
-}
-.solar-nav-links span:hover {
-  color: #ffffff;
-}
-.solar-nav-cta {
+.glass-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
   border-radius: 9999px;
-  padding: 9px 20px;
-  background: #14b8a6;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  color: #042f2e;
-  font-size: 12.5px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  box-shadow: 0 6px 20px rgba(20, 184, 166, 0.35);
+  background: rgba(15, 20, 30, 0.42);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid rgba(255, 220, 160, 0.24);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
 }
-.solar-nav-cta:hover:not(:disabled) {
-  background: #2dd4bf;
-  border-color: #ffffff;
+.glass-mode-pill button {
+  border: 0;
+  border-radius: 9999px;
+  padding: 7px 16px;
+  background: transparent;
+  color: rgba(241, 245, 252, 0.84);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+.glass-mode-pill button:hover:not(:disabled) {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+  border: 0;
   filter: none;
 }
-.solar-hero-copy {
-  margin: auto;
-  text-align: center;
-  max-width: 780px;
-  padding: 16px 8px 0;
+.glass-mode-pill button.active {
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  color: #090d16;
+  box-shadow: 0 4px 14px rgba(245, 158, 11, 0.35);
 }
-.solar-hero-copy h1 {
+.glass-center {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 440px);
+  align-items: center;
+  gap: clamp(24px, 4vw, 64px);
+  margin: auto 0;
+  padding: 12px 0;
+}
+.glass-hero-copy {
+  position: relative;
+  perspective: 1000px;
+  transform-style: preserve-3d;
+}
+.glass-float-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 18px;
+  transform: translate3d(var(--float-x, 0px), var(--float-y, 0px), 26px);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+.glass-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 9999px;
+  background: rgba(15, 20, 30, 0.44);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid rgba(255, 220, 160, 0.26);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.3);
+  font-size: 12px;
+  font-weight: 600;
+  color: #fef3c7;
+}
+.glass-badge svg {
+  width: 14px;
+  height: 14px;
+  color: #fbbf24;
+  flex: none;
+}
+.glass-badge-one {
+  transform: translateZ(24px);
+}
+.glass-badge-two {
+  transform: translateZ(34px);
+}
+.glass-hero-copy h1 {
   margin: 0;
-  font-size: clamp(23px, 3.1vw, 40px);
+  font-size: clamp(28px, 3.35vw, 46px);
   font-weight: 800;
-  letter-spacing: 0.04em;
-  line-height: 1.18;
+  letter-spacing: 0.025em;
+  line-height: 1.12;
   text-transform: uppercase;
   color: #ffffff;
-  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.55);
+  text-shadow: 0 4px 28px rgba(5, 8, 15, 0.72), 0 1px 4px rgba(0, 0, 0, 0.65);
 }
-.solar-hero-copy p {
-  margin: 10px auto 0;
-  font-size: clamp(13.5px, 1.2vw, 16px);
-  color: rgba(241, 245, 252, 0.88);
-  font-weight: 400;
-  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.55);
+.glass-hero-copy p {
+  margin: 14px 0 0;
+  max-width: 520px;
+  font-size: clamp(14px, 1.15vw, 16.5px);
+  line-height: 1.55;
+  color: rgba(248, 250, 252, 0.9);
+  text-shadow: 0 2px 16px rgba(5, 8, 15, 0.75);
 }
-.solar-lower {
-  flex: 1;
-  background: #0b1120;
-  padding-bottom: 24px;
-}
-.solar-login-card {
-  position: relative;
-  z-index: 5;
+.glass-card-perspective {
+  perspective: 1200px;
   width: 100%;
-  max-width: 460px;
-  margin-top: -6rem;
-  background: linear-gradient(155deg, rgba(15, 118, 110, 0.96) 0%, rgba(17, 94, 89, 0.98) 54%, rgba(13, 148, 136, 0.94) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  border-radius: 20px;
-  padding: 26px 28px 22px;
-  box-shadow: 0 24px 55px rgba(2, 6, 23, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.2);
-  backdrop-filter: blur(12px);
+  max-width: 440px;
+  justify-self: end;
 }
-.solar-card-title {
+.glass-card {
+  position: relative;
+  width: 100%;
+  border-radius: 24px;
+  background: rgba(15, 20, 30, 0.42);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  border: 1px solid rgba(255, 220, 160, 0.22);
+  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 236, 196, 0.18);
+  padding: 28px 28px 24px;
+  transform-style: preserve-3d;
+  transform: rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+  overflow: hidden;
+}
+.glass-glare {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background: radial-gradient(
+    460px circle at var(--glare-x, 78%) var(--glare-y, 20%),
+    rgba(255, 228, 168, 0.22),
+    rgba(245, 158, 11, 0.08) 38%,
+    transparent 72%
+  );
+  mix-blend-mode: screen;
+  z-index: 1;
+}
+.glass-card-content {
+  position: relative;
+  z-index: 2;
+  transform: translateZ(18px);
+}
+.glass-card-title {
   display: block;
   text-align: center;
-  margin: 0 0 18px;
-  font-size: 16px;
+  margin: 0 0 20px;
+  font-size: 15.5px;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.09em;
   color: #ffffff;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35);
 }
-.solar-card-form {
+.glass-card-form {
   display: flex;
   flex-direction: column;
-  gap: 13px;
+  gap: 14px;
 }
-.solar-pill-field {
+.glass-pill-field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
 }
-.solar-pill-field > span {
+.glass-pill-field > span {
   font-size: 11.5px;
   font-weight: 600;
-  letter-spacing: 0.02em;
-  color: rgba(240, 253, 250, 0.9);
+  letter-spacing: 0.03em;
+  color: rgba(241, 245, 252, 0.88);
   padding-left: 14px;
 }
-.solar-pill-input {
+.glass-pill-input {
   width: 100%;
   border-radius: 9999px;
-  border: 1.5px solid rgba(255, 255, 255, 0.65);
-  background: rgba(6, 40, 38, 0.34);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(9, 13, 22, 0.36);
   color: #ffffff;
   font-size: 13.5px;
-  padding: 10px 18px;
+  padding: 11px 18px;
   outline: none;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
 }
-.solar-pill-input::placeholder {
-  color: rgba(204, 251, 241, 0.6);
+.glass-pill-input::placeholder {
+  color: rgba(203, 213, 225, 0.58);
 }
-.solar-pill-input:focus {
-  border-color: #ffffff;
-  background: rgba(6, 40, 38, 0.56);
+.glass-pill-input:focus {
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.26);
+  background: rgba(9, 13, 22, 0.55);
 }
-.solar-pill-pw-wrap {
+.glass-pill-pw-wrap {
   position: relative;
   display: flex;
   align-items: center;
 }
-.solar-pill-input-pw {
+.glass-pill-input-pw {
   padding-right: 44px;
 }
-.solar-pw-toggle {
+.glass-pw-toggle {
   position: absolute;
   right: 8px;
   top: 50%;
@@ -1066,106 +1165,134 @@ main.wrap {
   border: 0;
   border-radius: 9999px;
   background: transparent;
-  color: rgba(240, 253, 250, 0.85);
+  color: rgba(226, 232, 240, 0.82);
 }
-.solar-pw-toggle:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.14);
+.glass-pw-toggle:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
   border: 0;
   filter: none;
 }
-.solar-pw-toggle svg {
+.glass-pw-toggle svg {
   width: 16px;
   height: 16px;
 }
-.solar-auth-error {
+.glass-auth-error {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 9px 14px;
   border-radius: 9999px;
-  background: rgba(127, 29, 29, 0.65);
-  border: 1px solid rgba(254, 202, 202, 0.55);
+  background: rgba(127, 29, 29, 0.62);
+  border: 1px solid rgba(254, 202, 202, 0.45);
   color: #fee2e2;
   font-size: 12.5px;
 }
-.solar-auth-error svg {
+.glass-auth-error svg {
   width: 15px;
   height: 15px;
   flex: none;
 }
-.solar-submit-pill {
+.glass-submit-pill {
   margin-top: 4px;
   width: 100%;
   border-radius: 9999px;
-  padding: 11px 18px;
-  background: #ffffff;
-  border: 1px solid #ffffff;
-  color: #0f172a;
+  padding: 12px 18px;
+  background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 54%, #d97706 100%);
+  border: 1px solid rgba(254, 243, 199, 0.45);
+  color: #090d16;
   font-size: 13px;
   font-weight: 800;
   letter-spacing: 0.06em;
-  box-shadow: 0 8px 22px rgba(2, 6, 23, 0.28);
+  box-shadow: 0 10px 28px rgba(245, 158, 11, 0.34);
 }
-.solar-submit-pill:hover:not(:disabled) {
-  background: #f0fdfa;
-  border-color: #ffffff;
-  filter: none;
+.glass-submit-pill:hover:not(:disabled) {
+  filter: brightness(1.07);
+  border-color: #fef3c7;
 }
-.solar-submit-pill svg {
+.glass-submit-pill svg {
   width: 16px;
   height: 16px;
 }
-.solar-dev-wrap {
+.glass-dev-wrap {
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.22);
+  border-top: 1px solid rgba(255, 220, 160, 0.16);
 }
-.solar-dev-quickfill {
+.glass-dev-quickfill {
   width: 100%;
   border-radius: 9999px;
   padding: 8px 14px;
-  background: rgba(6, 40, 38, 0.45);
-  border: 1px solid rgba(204, 251, 241, 0.45);
-  color: #ccfbf1;
+  background: rgba(9, 13, 22, 0.38);
+  border: 1px solid rgba(255, 220, 160, 0.25);
+  color: #fde68a;
   font-size: 12px;
   font-weight: 600;
 }
-.solar-dev-quickfill:hover:not(:disabled) {
-  background: rgba(6, 40, 38, 0.7);
-  border-color: #ffffff;
+.glass-dev-quickfill:hover:not(:disabled) {
+  background: rgba(9, 13, 22, 0.6);
+  border-color: #fbbf24;
   filter: none;
 }
-.solar-dev-quickfill svg {
+.glass-dev-quickfill svg {
   width: 14px;
   height: 14px;
 }
-.solar-footer {
-  margin-top: 20px;
+.glass-footer {
   text-align: center;
   font-size: 12px;
-  color: #64748b;
-  letter-spacing: 0.02em;
+  color: rgba(226, 232, 240, 0.72);
+  letter-spacing: 0.03em;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
 }
-@media (max-width: 640px) {
-  .solar-hero {
-    min-height: 330px;
+@media (hover: none), (pointer: coarse), (prefers-reduced-motion: reduce) {
+  .glass-bg-layer,
+  .glass-float-badges,
+  .glass-card {
+    transform: none !important;
+    transition: none !important;
+  }
+}
+@media (max-width: 920px) {
+  .glass-stage {
     height: auto;
-    max-height: none;
+    min-height: 100svh;
+    overflow-x: hidden;
+    overflow-y: auto;
   }
-  .solar-hero-inner {
-    padding-bottom: 72px;
+  .glass-center {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    text-align: center;
+    gap: 24px;
+    padding: 20px 0;
   }
-  .solar-hero-copy {
-    padding: 28px 4px 12px;
+  .glass-hero-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
   }
-  .solar-login-card {
-    margin-top: -3.5rem;
-    padding: 22px 18px 20px;
-    border-radius: 16px;
+  .glass-float-badges {
+    justify-content: center;
   }
-  .solar-nav-cta {
-    padding: 7px 14px;
+  .glass-card-perspective {
+    justify-self: center;
+  }
+}
+@media (max-width: 520px) {
+  .glass-shell {
+    padding: 14px 0;
+  }
+  .glass-mode-pill button {
+    padding: 6px 11px;
     font-size: 11.5px;
+  }
+  .glass-hero-copy h1 {
+    font-size: 24px;
+  }
+  .glass-card {
+    padding: 22px 18px 20px;
+    border-radius: 20px;
   }
 }
 
