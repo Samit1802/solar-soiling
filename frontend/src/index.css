@@ -2632,3 +2632,29 @@ main.wrap {
     opacity: 0.4;
   }
 }
+
+/* =========================================================
+   Tab 3 Ambient Solar Farm Backdrop (GPU Pan & Zoom)
+   ========================================================= */
+.ambient-solar-motion {
+  will-change: transform;
+  transform-origin: center center;
+  animation: ambient-solar-pan 35s ease-in-out infinite alternate;
+}
+@keyframes ambient-solar-pan {
+  0% {
+    transform: scale(1.06) translate3d(-1.5%, -1%, 0);
+  }
+  50% {
+    transform: scale(1.13) translate3d(1.2%, 0.6%, 0);
+  }
+  100% {
+    transform: scale(1.09) translate3d(2%, -1.2%, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ambient-solar-motion {
+    animation: none !important;
+    transform: scale(1.04) translate3d(0, 0, 0);
+  }
+}

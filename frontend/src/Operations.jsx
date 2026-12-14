@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import {
   Sparkles,
   Download,
@@ -14,6 +14,8 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { fmt, money, day, auditRows, exportAudit, profiles } from "./economics";
+
+const AmbientSolarBackdrop = lazy(() => import("./AmbientSolarBackdrop"));
 
 const INVERTER_OFFSETS = [
   { id: "INV-01", delta: -0.3 },
@@ -223,9 +225,14 @@ export function InvertersWashLogTab({ history, site, demo, status, manualLogs })
   const maxBar = Math.max(8, fleetAvg * 1.4, ...inverters.map((i) => i.pct));
 
   return (
-    <div className="space-y-6">
-      {/* Inverter-Level Drift (6 Units) */}
-      <section className="bento-card p-6 space-y-5">
+    <div className="relative">
+      <Suspense fallback={null}>
+        <AmbientSolarBackdrop />
+      </Suspense>
+
+      <div className="relative z-10 space-y-6">
+        {/* Inverter-Level Drift (6 Units) */}
+        <section className="bg-[#0F1622]/90 border border-slate-800 rounded-2xl backdrop-blur-md p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold text-white flex items-center gap-2.5 m-0">
@@ -279,7 +286,7 @@ export function InvertersWashLogTab({ history, site, demo, status, manualLogs })
 
       {/* Manual kWh Entries (Logged this session) */}
       {manualLogs.length > 0 && (
-        <section className="bento-card p-6 space-y-4">
+        <section className="bg-[#0F1622]/90 border border-slate-800 rounded-2xl backdrop-blur-md p-6 space-y-4">
           <h2 className="text-lg font-bold text-white m-0">
             Recent Manual kWh Entries
           </h2>
@@ -309,7 +316,7 @@ export function InvertersWashLogTab({ history, site, demo, status, manualLogs })
       )}
 
       {/* Cleaning & Wash History */}
-      <section className="bento-card p-6 space-y-4">
+      <section className="bg-[#0F1622]/90 border border-slate-800 rounded-2xl backdrop-blur-md p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold text-white flex items-center gap-2.5 m-0">
@@ -360,6 +367,7 @@ export function InvertersWashLogTab({ history, site, demo, status, manualLogs })
           </p>
         )}
       </section>
+      </div>
     </div>
   );
 }
