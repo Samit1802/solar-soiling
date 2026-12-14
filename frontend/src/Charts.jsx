@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { day, fmt, money } from "./economics";
 import { FlowBar } from "./FlowBar";
+import { ScrollRevealCard } from "./ScrollReveal";
 
 const energyFmt = (kwh) =>
   kwh >= 1000 ? `${fmt(kwh / 1000, 2)} MWh` : `${fmt(kwh, 1)} kWh`;
@@ -176,6 +177,7 @@ function RadialSoilingGauge({ pct, actionNeeded }) {
           fill="#ffffff"
           fontSize="26"
           fontWeight="800"
+          className="font-kpi"
         >
           {fmt(pct, 2)}%
         </text>
@@ -287,7 +289,7 @@ export function OverviewBento({
               }`}
             >
               <div>
-                <div className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
+                <div className="font-kpi text-3xl sm:text-4xl font-bold tracking-tight text-white">
                   {fmt(soilingPct, 2)}%
                 </div>
                 <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-300 mt-1">
@@ -295,7 +297,7 @@ export function OverviewBento({
                 </div>
               </div>
               <div>
-                <div className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#F27457]">
+                <div className="font-kpi text-3xl sm:text-4xl font-bold tracking-tight text-[#F27457]">
                   {fmt(s?.last_24h_lost_kwh, 0)} <span className="text-lg font-bold">kWh</span>
                 </div>
                 <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-300 mt-1">
@@ -311,11 +313,10 @@ export function OverviewBento({
               }`}
             >
               <h1 className="overview-hero-title">
-                {deliveredPct}% of clean-sky output{" "}
-                <span className="overview-editorial-accent font-normal px-1">
-                  reaching
-                </span>{" "}
-                the grid.
+                <span className="font-kpi font-bold">{deliveredPct}%</span> of clean-sky output{" "}
+                <span className="overview-editorial-accent px-1">
+                  reaching the grid.
+                </span>
               </h1>
               <p className="mt-4 mb-0 text-sm sm:text-base text-slate-200/90 max-w-lg mx-auto leading-relaxed">
                 Live clean-sky digital twin &amp; XGBoost soiling analytics &mdash;{" "}
@@ -354,7 +355,7 @@ export function OverviewBento({
               }`}
             >
               <div>
-                <div className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#F27457]">
+                <div className="font-kpi text-3xl sm:text-4xl font-bold tracking-tight text-[#F27457]">
                   {money(dailyRevLoss)}
                 </div>
                 <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-300 mt-1">
@@ -362,7 +363,7 @@ export function OverviewBento({
                 </div>
               </div>
               <div>
-                <div className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
+                <div className="font-kpi text-3xl sm:text-4xl font-bold tracking-tight text-white">
                   {money(totalRevLoss)}
                 </div>
                 <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-300 mt-1">
@@ -376,11 +377,12 @@ export function OverviewBento({
         {/* BOTTOM 3 EQUAL-HEIGHT BENTO CARDS */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 px-5 sm:px-8 pt-2 pb-8 items-stretch">
           {/* Card 1: Clean-Sky Energy Flow + Quick Log kWh */}
-          <FloatingTiltCard
-            className={`overview-fan-card p-5 flex flex-col justify-between gap-4 ${
-              animateEntrance ? "reveal-card-curtain reveal-delay-1" : ""
-            }`}
-          >
+          <ScrollRevealCard delay={0} className="h-full">
+            <FloatingTiltCard
+              className={`overview-fan-card p-5 flex flex-col justify-between gap-4 ${
+                animateEntrance ? "reveal-card-curtain reveal-delay-1" : ""
+              }`}
+            >
             <div>
               <div className="flex items-center justify-between gap-2 mb-3">
                 <h2 className="text-sm font-semibold text-white m-0 flex items-center gap-2">
@@ -453,14 +455,16 @@ export function OverviewBento({
                 </div>
               )}
             </form>
-          </FloatingTiltCard>
+            </FloatingTiltCard>
+          </ScrollRevealCard>
 
           {/* Card 2: Array Soiling State + Ambient Dust */}
-          <FloatingTiltCard
-            className={`overview-fan-card overview-fan-center p-5 flex flex-col justify-between gap-3 ${
-              animateEntrance ? "reveal-card-curtain reveal-delay-2" : ""
-            }`}
-          >
+          <ScrollRevealCard delay={80} className="h-full">
+            <FloatingTiltCard
+              className={`overview-fan-card overview-fan-center p-5 flex flex-col justify-between gap-3 ${
+                animateEntrance ? "reveal-card-curtain reveal-delay-2" : ""
+              }`}
+            >
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-white m-0 flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-[#F27457]" />
@@ -495,14 +499,16 @@ export function OverviewBento({
                 <span className="text-white font-semibold">{fmt(dustNow, 0)} µg/m³</span>
               </div>
             </div>
-          </FloatingTiltCard>
+            </FloatingTiltCard>
+          </ScrollRevealCard>
 
           {/* Card 3: AI Wash Timeline + 14-Day Strip */}
-          <FloatingTiltCard
-            className={`overview-fan-card p-5 flex flex-col justify-between gap-4 ${
-              animateEntrance ? "reveal-card-curtain reveal-delay-3" : ""
-            }`}
-          >
+          <ScrollRevealCard delay={160} className="h-full">
+            <FloatingTiltCard
+              className={`overview-fan-card p-5 flex flex-col justify-between gap-4 ${
+                animateEntrance ? "reveal-card-curtain reveal-delay-3" : ""
+              }`}
+            >
             <div>
               <div className="flex items-center justify-between gap-2 mb-2">
                 <h2 className="text-sm font-semibold text-white m-0 flex items-center gap-2">
@@ -594,7 +600,8 @@ export function OverviewBento({
                 </div>
               )}
             </div>
-          </FloatingTiltCard>
+            </FloatingTiltCard>
+          </ScrollRevealCard>
         </div>
 
         {/* BOTTOM 5-COLUMN TIDEWELL-STYLE TELEMETRY STRIP */}
@@ -613,8 +620,8 @@ export function OverviewBento({
               <IndianRupee className="w-3.5 h-3.5 text-[#F27457]" />
               <span>Total Revenue Lost</span>
             </div>
-            <div className="text-sm font-bold text-white mt-1">{money(totalRevLoss)}</div>
-            <div className="text-[11px] text-slate-300">
+            <div className="font-kpi text-sm font-bold text-white mt-1">{money(totalRevLoss)}</div>
+            <div className="font-kpi text-[11px] text-slate-300">
               At ₹{fmt(tariff, 1)}/kWh tariff
             </div>
           </div>
@@ -624,8 +631,8 @@ export function OverviewBento({
               <Wind className="w-3.5 h-3.5 text-slate-300" />
               <span>Ambient Dust</span>
             </div>
-            <div className="text-sm font-bold text-white mt-1">{fmt(pm10Now, 1)} µg/m³</div>
-            <div className="text-[11px] text-slate-300">Coarse {fmt(dustNow, 0)} µg/m³</div>
+            <div className="font-kpi text-sm font-bold text-white mt-1">{fmt(pm10Now, 1)} µg/m³</div>
+            <div className="font-kpi text-[11px] text-slate-300">Coarse {fmt(dustNow, 0)} µg/m³</div>
           </div>
 
           <div className="px-5 py-4 border-t-2 border-transparent">
@@ -633,7 +640,7 @@ export function OverviewBento({
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
               <span>Telemetry Quality</span>
             </div>
-            <div className="text-sm font-bold text-white mt-1">{qualityFlag}</div>
+            <div className="font-kpi text-sm font-bold text-white mt-1">{qualityFlag}</div>
             <div className="text-[11px] text-slate-300">{anomalyCount} intervals scrubbed</div>
           </div>
 
@@ -642,7 +649,7 @@ export function OverviewBento({
               <Clock className="w-3.5 h-3.5 text-[#F27457]" />
               <span>Gateway Sync</span>
             </div>
-            <div className="text-sm font-bold text-white mt-1 truncate">{lastUpdatedLabel}</div>
+            <div className="font-kpi text-sm font-bold text-white mt-1 truncate">{lastUpdatedLabel}</div>
             <div className="text-[11px] text-slate-300">Uno Q HIL &bull; Open-Meteo</div>
           </div>
         </div>

@@ -15,6 +15,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { fmt, money, day, auditRows, exportAudit, profiles } from "./economics";
+import { ScrollRevealCard } from "./ScrollReveal";
 
 const AmbientSolarBackdrop = lazy(() => import("./AmbientSolarBackdrop"));
 
@@ -235,7 +236,8 @@ export function InvertersWashLogTab({ history, site, demo, status, manualLogs, o
 
       <div className="relative z-10 space-y-6">
         {/* Inverter-Level Drift (6 Units) */}
-        <section className="bg-[#0F1622]/90 border border-slate-800 rounded-2xl backdrop-blur-md p-6 space-y-5">
+        <ScrollRevealCard delay={0}>
+          <section className="bg-[#0F1622]/90 border border-slate-800 rounded-2xl backdrop-blur-md p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold text-white flex items-center gap-2.5 m-0">
@@ -285,11 +287,13 @@ export function InvertersWashLogTab({ history, site, demo, status, manualLogs, o
             );
           })}
         </div>
-      </section>
+          </section>
+        </ScrollRevealCard>
 
-      {/* Manual kWh Entries (Logged this session) */}
-      {manualLogs.length > 0 && (
-        <section className="bg-[#0F1622]/90 border border-slate-800 rounded-2xl backdrop-blur-md p-6 space-y-4">
+        {/* Manual kWh Entries (Logged this session) */}
+        {manualLogs.length > 0 && (
+          <ScrollRevealCard delay={80}>
+            <section className="bg-[#0F1622]/90 border border-slate-800 rounded-2xl backdrop-blur-md p-6 space-y-4">
           <h2 className="text-lg font-bold text-white m-0">
             Recent Manual kWh Entries
           </h2>
@@ -315,11 +319,13 @@ export function InvertersWashLogTab({ history, site, demo, status, manualLogs, o
               </tbody>
             </table>
           </div>
-        </section>
-      )}
+            </section>
+          </ScrollRevealCard>
+        )}
 
-      {/* Cleaning & Wash History */}
-      <section className="bg-[#0F1622]/90 border border-slate-800 rounded-2xl backdrop-blur-md p-6 space-y-4">
+        {/* Cleaning & Wash History */}
+        <ScrollRevealCard delay={160}>
+          <section className="bg-[#0F1622]/90 border border-slate-800 rounded-2xl backdrop-blur-md p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold text-white flex items-center gap-2.5 m-0">
@@ -356,9 +362,9 @@ export function InvertersWashLogTab({ history, site, demo, status, manualLogs, o
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id}>
-                    <td>{r.cleaned_at.replace("T", " ")}</td>
-                    <td className="green font-semibold">{r.reset}%</td>
-                    <td>{money(r.loss, 2)}</td>
+                    <td className="font-kpi">{r.cleaned_at.replace("T", " ")}</td>
+                    <td className="font-kpi green font-semibold">{r.reset}%</td>
+                    <td className="font-kpi">{money(r.loss, 2)}</td>
                     <td>{r.notes}</td>
                     {!demo && onDeleteWash && (
                       <td className="text-right">
@@ -412,7 +418,8 @@ export function InvertersWashLogTab({ history, site, demo, status, manualLogs, o
             {history ? "No wash events recorded." : "History unavailable. Sync to retry."}
           </p>
         )}
-      </section>
+          </section>
+        </ScrollRevealCard>
       </div>
     </div>
   );

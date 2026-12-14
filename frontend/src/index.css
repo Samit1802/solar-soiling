@@ -24,10 +24,23 @@ body {
   background: var(--bg);
   color: var(--text);
   font:
-    14px/1.5 'Inter Variable',
+    14px/1.5 "Plus Jakarta Sans",
+    "Inter Variable",
     "Segoe UI",
     Arial,
     sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+h1,
+h2,
+h3,
+.bento-nav-tab {
+  font-family: "Plus Jakarta Sans", "Inter Variable", system-ui, sans-serif;
+  letter-spacing: -0.015em;
+}
+.font-kpi,
+.recharts-text {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace !important;
   font-variant-numeric: tabular-nums;
 }
 button,
@@ -2079,6 +2092,14 @@ main.wrap {
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+  transition: background 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+}
+.bento-topbar.scrolled {
+  background: rgba(30, 41, 59, 0.85);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border-bottom-color: rgba(255, 255, 255, 0.24);
+  box-shadow: 0 12px 32px -12px rgba(15, 23, 42, 0.65);
 }
 .bento-nav-pill-wrap {
   background: rgba(255, 255, 255, 0.05);
@@ -2717,6 +2738,8 @@ main.wrap {
   position: absolute;
   inset: 0;
   pointer-events: none;
+  will-change: transform;
+  transform: translate3d(0, calc(var(--scroll-y, 0) * -0.15px), 0);
   background:
     radial-gradient(circle at 50% 62%, rgba(247, 138, 108, 0.38), rgba(253, 186, 140, 0.16) 45%, transparent 72%);
 }
@@ -2737,18 +2760,18 @@ main.wrap {
   border-color: rgba(255, 255, 255, 0.22);
 }
 .overview-editorial-accent {
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: "Instrument Serif", Georgia, "Times New Roman", serif;
   font-style: italic;
-  font-weight: 600;
+  font-weight: 400;
   color: #f27457;
 }
 .overview-hero-title {
   margin: 0;
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: clamp(2.15rem, 4vw, 3.25rem);
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.08;
+  font-family: "Instrument Serif", Georgia, "Times New Roman", serif;
+  font-size: clamp(2.5rem, 4.6vw, 3.85rem);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1.04;
   color: #ffffff;
 }
 .overview-cta-primary {
@@ -2920,6 +2943,85 @@ main.wrap {
   .tab-cylinder-out-bwd,
   .tab-cylinder-in-bwd {
     animation: none !important;
+    transform: none !important;
+    will-change: auto !important;
+  }
+}
+
+/* =========================================================
+   ScrollRevealCard — 3D Perspective Reveal + Specular Sheen
+   ========================================================= */
+.scroll-reveal-card {
+  position: relative;
+  opacity: 0;
+  transform: perspective(1000px) rotateX(6deg) translateY(28px) scale(0.97);
+  transition:
+    opacity 650ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 650ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+.scroll-reveal-card.is-visible {
+  opacity: 1;
+  transform: perspective(1000px) rotateX(0deg) translateY(0px) scale(1);
+}
+.scroll-reveal-card.is-visible::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.12) 48%,
+    rgba(242, 116, 87, 0.14) 52%,
+    transparent 80%
+  );
+  background-size: 220% 100%;
+  animation: card-specular-sweep 900ms cubic-bezier(0.22, 1, 0.36, 1) 180ms 1 both;
+}
+@keyframes card-specular-sweep {
+  0% {
+    background-position: 140% 0%;
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    background-position: -80% 0%;
+    opacity: 0;
+  }
+}
+
+/* Global subtle parallax glow for long tabs */
+.bento-parallax-glow {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  will-change: transform;
+  transform: translate3d(0, calc(var(--scroll-y, 0) * -0.15px), 0);
+  background: radial-gradient(
+    circle at 50% 35%,
+    rgba(247, 138, 108, 0.14) 0%,
+    transparent 62%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-reveal-card {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+    will-change: auto !important;
+  }
+  .scroll-reveal-card.is-visible::after {
+    animation: none !important;
+    display: none;
+  }
+  .overview-aurora,
+  .bento-parallax-glow {
     transform: none !important;
     will-change: auto !important;
   }

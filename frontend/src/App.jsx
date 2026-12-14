@@ -19,6 +19,8 @@ import { OverviewBento, ForecastChartCard } from "./Charts";
 import { ForecastRoiCard, InvertersWashLogTab, PlantSettingsTab } from "./Operations";
 import { Login, SolarCleanLogo } from "./Login";
 import { SolarBootSequence } from "./SolarBootSequence";
+import { ScrollProgressBar } from "./ScrollReveal";
+import { useScrollProgressAndParallax } from "./useScrollProgress";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "http://127.0.0.1:8000";
 const TOKEN_KEY = "solarclean_jwt";
@@ -139,6 +141,7 @@ function TopNav({
   busy,
   onSignOut,
   error,
+  scrolled = false,
 }) {
   const plantOptions =
     data?.plants?.length > 0
@@ -155,8 +158,12 @@ function TopNav({
         }));
 
   return (
-    <header className="bento-topbar">
-      <div className="max-w-7xl mx-auto px-4 lg:px-6 h-20 flex items-center justify-between gap-3 lg:gap-4 xl:gap-8">
+    <header className={`bento-topbar ${scrolled ? "scrolled" : ""}`}>
+      <div
+        className={`max-w-7xl mx-auto px-4 lg:px-6 flex items-center justify-between gap-3 lg:gap-4 xl:gap-8 transition-all duration-300 ${
+          scrolled ? "h-16" : "h-20"
+        }`}
+      >
         {/* Left: Two-Line Brand + Compact Plant Selector */}
         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 md:shrink-0">
           <div className="shrink-0">
@@ -773,6 +780,7 @@ export default function App() {
   const connectDialog = useRef(null);
   const washDialog = useRef(null);
   const profile = profiles[systemProfile];
+  const { progress, scrolled } = useScrollProgressAndParallax();
 
   useEffect(() => {
     return () => {
@@ -899,7 +907,9 @@ export default function App() {
   }
 
   return (
-    <div className="bento-app-shell">
+    <div className="bento-app-shell relative">
+      <ScrollProgressBar progress={progress} />
+      <div className="bento-parallax-glow" aria-hidden="true" />
       {showPlantSyncOverlay && (
         <SolarBootSequence
           waitingForData={!data && !error}
@@ -929,6 +939,7 @@ export default function App() {
         onSync={() => mutate()}
         busy={isValidating}
         onSignOut={handleSignOut}
+        scrolled={scrolled}
       />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-24 md:pb-8">
