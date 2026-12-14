@@ -585,26 +585,34 @@ function Dashboard({
     }
   }
 
-  return (
-    <div className="space-y-5">
-      {washBanner && (
-        <div
-          role="status"
-          className="px-4 py-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-sm text-emerald-300 flex justify-between items-center gap-3"
-        >
-          <span>{washBanner}</span>
-          <button
-            type="button"
-            aria-label="Dismiss wash notice"
-            className="border-0 bg-transparent p-1 text-emerald-300"
-            onClick={() => setWashBanner(null)}
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
+  const [tabTransition, setTabTransition] = useState(null);
+  const prevTabRef = useRef(activeTab);
+  const tabTimerRef = useRef(null);
 
-      {activeTab === "overview" && (
+  useEffect(() => {
+    const prev = prevTabRef.current;
+    if (prev === activeTab) return;
+    const prevIdx = TABS.findIndex((t) => t.id === prev);
+    const nextIdx = TABS.findIndex((t) => t.id === activeTab);
+    const dir = nextIdx >= prevIdx ? "fwd" : "bwd";
+    prevTabRef.current = activeTab;
+    if (tabTimerRef.current) clearTimeout(tabTimerRef.current);
+    setTabTransition({ prevTab: prev, dir });
+    tabTimerRef.current = setTimeout(() => {
+      setTabTransition(null);
+      tabTimerRef.current = null;
+    }, 460);
+  }, [activeTab]);
+
+  useEffect(() => {
+    return () => {
+      if (tabTimerRef.current) clearTimeout(tabTimerRef.current);
+    };
+  }, []);
+
+  function renderTabContent(tabId) {
+    if (tabId === "overview") {
+      return (
         <OverviewBento
           site={site}
           profile={profile}
@@ -623,9 +631,10 @@ function Dashboard({
           onOpenForecast={() => setActiveTab("forecast")}
           animateEntrance={animateOverviewEntrance}
         />
-      )}
-
-      {activeTab === "forecast" && (
+      );
+    }
+    if (tabId === "forecast") {
+      return (
         <div className="space-y-6">
           <ForecastChartCard
             daily={daily}
@@ -651,9 +660,10 @@ function Dashboard({
             }}
           />
         </div>
-      )}
-
-      {activeTab === "inverters" && (
+      );
+    }
+    if (tabId === "inverters") {
+      return (
         <InvertersWashLogTab
           history={history}
           site={site}
@@ -667,9 +677,10 @@ function Dashboard({
             void refresh();
           }}
         />
-      )}
-
-      {activeTab === "settings" && (
+      );
+    }
+    if (tabId === "settings") {
+      return (
         <PlantSettingsTab
           site={site}
           activePlant={activePlant}
@@ -688,7 +699,59 @@ function Dashboard({
           demo={demo}
           onOpenConnect={onOpenConnect}
         />
+      );
+    }
+    return null;
+  }
+
+  return (
+    <div className="space-y-5">
+      {washBanner && (
+        <div
+          role="status"
+          className="px-4 py-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-sm text-emerald-300 flex justify-between items-center gap-3"
+        >
+          <span>{washBanner}</span>
+          <button
+            type="button"
+            aria-label="Dismiss wash notice"
+            className="border-0 bg-transparent p-1 text-emerald-300"
+            onClick={() => setWashBanner(null)}
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       )}
+
+      <div className="tab-cylinder-stage">
+        {tabTransition && (
+          <div
+            key={`out-${tabTransition.prevTab}`}
+            className={`tab-cylinder-face ${
+              tabTransition.dir === "fwd" ? "tab-cylinder-out-fwd" : "tab-cylinder-out-bwd"
+            }`}
+            aria-hidden="true"
+          >
+            {renderTabContent(tabTransition.prevTab)}
+          </div>
+        )}
+
+        <div
+          key={`in-${activeTab}`}
+          className={
+            tabTransition
+              ? `tab-cylinder-face ${
+                  tabTransition.dir === "fwd" ? "tab-cylinder-in-fwd" : "tab-cylinder-in-bwd"
+                }`
+              : ""
+          }
+          onAnimationEnd={() => {
+            if (tabTransition) setTabTransition(null);
+          }}
+        >
+          {renderTabContent(activeTab)}
+        </div>
+      </div>
     </div>
   );
 }

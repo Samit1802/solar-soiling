@@ -2836,3 +2836,91 @@ main.wrap {
     opacity: 1;
   }
 }
+
+/* =========================================================
+   3D Cylindrical Tab Transition (perspective: 1400px)
+   ========================================================= */
+.tab-cylinder-stage {
+  perspective: 1400px;
+  position: relative;
+}
+.tab-cylinder-face {
+  backface-visibility: hidden;
+  transform-style: preserve-3d;
+}
+.tab-cylinder-out-fwd {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform-origin: center center;
+  will-change: transform, opacity;
+  animation: cyl-out-fwd 450ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.tab-cylinder-in-fwd {
+  transform-origin: center center;
+  will-change: transform, opacity;
+  animation: cyl-in-fwd 450ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.tab-cylinder-out-bwd {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform-origin: center center;
+  will-change: transform, opacity;
+  animation: cyl-out-bwd 450ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.tab-cylinder-in-bwd {
+  transform-origin: center center;
+  will-change: transform, opacity;
+  animation: cyl-in-bwd 450ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes cyl-out-fwd {
+  0% {
+    transform: rotateY(0deg) translateZ(0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: rotateY(-90deg) translateZ(-40px) scale(0.97);
+    opacity: 0.15;
+  }
+}
+@keyframes cyl-in-fwd {
+  0% {
+    transform: rotateY(90deg) translateZ(-40px) scale(0.97);
+    opacity: 0.15;
+  }
+  100% {
+    transform: rotateY(0deg) translateZ(0) scale(1);
+    opacity: 1;
+  }
+}
+@keyframes cyl-out-bwd {
+  0% {
+    transform: rotateY(0deg) translateZ(0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: rotateY(90deg) translateZ(-40px) scale(0.97);
+    opacity: 0.15;
+  }
+}
+@keyframes cyl-in-bwd {
+  0% {
+    transform: rotateY(-90deg) translateZ(-40px) scale(0.97);
+    opacity: 0.15;
+  }
+  100% {
+    transform: rotateY(0deg) translateZ(0) scale(1);
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab-cylinder-out-fwd,
+  .tab-cylinder-in-fwd,
+  .tab-cylinder-out-bwd,
+  .tab-cylinder-in-bwd {
+    animation: none !important;
+    transform: none !important;
+    will-change: auto !important;
+  }
+}
