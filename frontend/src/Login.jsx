@@ -12,7 +12,8 @@ import solarHeroImg from "./assets/solar-hero.jpg";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "http://127.0.0.1:8000";
 
-export function SolarCleanLogo() {
+export function SolarCleanLogo({ variant = "default" }) {
+  const isCoral = variant === "coral";
   return (
     <svg
       className="brand-logo"
@@ -23,31 +24,31 @@ export function SolarCleanLogo() {
       aria-hidden="true"
     >
       <defs>
-        <linearGradient id="scBg" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#1b2840" />
-          <stop offset="100%" stopColor="#0b1220" />
+        <linearGradient id={`scBg-${variant}`} x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor={isCoral ? "#2b374c" : "#1b2840"} />
+          <stop offset="100%" stopColor={isCoral ? "#1e2738" : "#0b1220"} />
         </linearGradient>
-        <linearGradient id="scSun" x1="6" y1="5" x2="18" y2="17" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#ffe07d" />
-          <stop offset="100%" stopColor="#f59e0b" />
+        <linearGradient id={`scSun-${variant}`} x1="6" y1="5" x2="18" y2="17" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor={isCoral ? "#fba08a" : "#ffe07d"} />
+          <stop offset="100%" stopColor={isCoral ? "#f27457" : "#f59e0b"} />
         </linearGradient>
-        <linearGradient id="scPanel" x1="8" y1="16" x2="29" y2="30" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#1e4976" />
-          <stop offset="100%" stopColor="#0f2544" />
+        <linearGradient id={`scPanel-${variant}`} x1="8" y1="16" x2="29" y2="30" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor={isCoral ? "#334155" : "#1e4976"} />
+          <stop offset="100%" stopColor={isCoral ? "#1e293b" : "#0f2544"} />
         </linearGradient>
-        <linearGradient id="scSweep" x1="10" y1="27" x2="30" y2="11" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#38dca5" stopOpacity="0.15" />
-          <stop offset="60%" stopColor="#38dca5" />
-          <stop offset="100%" stopColor="#56baff" />
+        <linearGradient id={`scSweep-${variant}`} x1="10" y1="27" x2="30" y2="11" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#34d399" stopOpacity="0.15" />
+          <stop offset="60%" stopColor="#34d399" />
+          <stop offset="100%" stopColor={isCoral ? "#f27457" : "#56baff"} />
         </linearGradient>
       </defs>
-      <rect x="1" y="1" width="34" height="34" rx="10" fill="url(#scBg)" stroke="#ffb540" strokeOpacity="0.38" strokeWidth="1.2" />
-      <circle cx="12" cy="11.5" r="5" fill="url(#scSun)" />
-      <path d="M12 4V5.6M12 17.4V19M4.5 11.5H6.1M17.9 11.5H19.5M6.7 6.2L7.8 7.3M16.2 15.7L17.3 16.8M17.3 6.2L16.2 7.3M7.8 15.7L6.7 16.8" stroke="#ffb540" strokeWidth="1.35" strokeLinecap="round" strokeOpacity="0.85" />
-      <path d="M9.5 19.5L26 16.5L29.5 27.5L13 30.5Z" fill="url(#scPanel)" stroke="#56baff" strokeOpacity="0.65" strokeWidth="1.2" strokeLinejoin="round" />
-      <path d="M17.75 18L21.25 29M11.2 25L27.8 22" stroke="#56baff" strokeOpacity="0.4" strokeWidth="1" />
-      <path d="M8.5 27.5C15 24.5 21.5 19.5 28.5 11.5" stroke="url(#scSweep)" strokeWidth="2.2" strokeLinecap="round" />
-      <path d="M27.5 6.5L28.3 8.9L30.7 9.7L28.3 10.5L27.5 12.9L26.7 10.5L24.3 9.7L26.7 8.9Z" fill="#38dca5" />
+      <rect x="1" y="1" width="34" height="34" rx="10" fill={`url(#scBg-${variant})`} stroke={isCoral ? "#f27457" : "#ffb540"} strokeOpacity={isCoral ? "0.48" : "0.38"} strokeWidth="1.2" />
+      <circle cx="12" cy="11.5" r="5" fill={`url(#scSun-${variant})`} />
+      <path d="M12 4V5.6M12 17.4V19M4.5 11.5H6.1M17.9 11.5H19.5M6.7 6.2L7.8 7.3M16.2 15.7L17.3 16.8M17.3 6.2L16.2 7.3M7.8 15.7L6.7 16.8" stroke={isCoral ? "#f27457" : "#ffb540"} strokeWidth="1.35" strokeLinecap="round" strokeOpacity="0.85" />
+      <path d="M9.5 19.5L26 16.5L29.5 27.5L13 30.5Z" fill={`url(#scPanel-${variant})`} stroke={isCoral ? "#94a3b8" : "#56baff"} strokeOpacity="0.65" strokeWidth="1.2" strokeLinejoin="round" />
+      <path d="M17.75 18L21.25 29M11.2 25L27.8 22" stroke={isCoral ? "#94a3b8" : "#56baff"} strokeOpacity="0.4" strokeWidth="1" />
+      <path d="M8.5 27.5C15 24.5 21.5 19.5 28.5 11.5" stroke={`url(#scSweep-${variant})`} strokeWidth="2.2" strokeLinecap="round" />
+      <path d="M27.5 6.5L28.3 8.9L30.7 9.7L28.3 10.5L27.5 12.9L26.7 10.5L24.3 9.7L26.7 8.9Z" fill="#34d399" />
     </svg>
   );
 }

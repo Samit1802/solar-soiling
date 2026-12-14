@@ -58,7 +58,7 @@ function RadialSoilingGauge({ pct, actionNeeded }) {
   const trackPath = describeArc(startDeg, startDeg + sweepDeg);
   const activePath = ratio > 0.005 ? describeArc(startDeg, endDeg) : null;
   const tip = pt(endDeg);
-  const strokeColor = actionNeeded ? "#fb7185" : pct >= 4 ? "#fbbf24" : "#34d399";
+  const strokeColor = actionNeeded ? "#F27457" : pct >= 4 ? "#F59E0B" : "#34D399";
 
   const ticks = Array.from({ length: 21 }, (_, i) => {
     const a = startDeg + (sweepDeg * i) / 20;
@@ -70,15 +70,6 @@ function RadialSoilingGauge({ pct, actionNeeded }) {
   return (
     <div className="relative flex items-center justify-center my-1">
       <svg viewBox="0 0 200 170" className="w-48 h-40" aria-label={`Array soiling ${fmt(pct, 2)}%`}>
-        <defs>
-          <filter id="gaugeGlow" x="-30%" y="-30%" width="160%" height="160%">
-            <feGaussianBlur stdDeviation="3.5" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
         {ticks.map((t, idx) => (
           <line
             key={idx}
@@ -86,7 +77,7 @@ function RadialSoilingGauge({ pct, actionNeeded }) {
             y1={t.y1}
             x2={t.x2}
             y2={t.y2}
-            stroke={t.major ? "#475569" : "#1e293b"}
+            stroke={t.major ? "rgba(255,255,255,0.28)" : "rgba(255,255,255,0.10)"}
             strokeWidth={t.major ? 2 : 1.2}
             strokeLinecap="round"
           />
@@ -94,7 +85,7 @@ function RadialSoilingGauge({ pct, actionNeeded }) {
         <path
           d={trackPath}
           fill="none"
-          stroke="#1e293b"
+          stroke="rgba(255,255,255,0.10)"
           strokeWidth="10"
           strokeLinecap="round"
         />
@@ -105,7 +96,6 @@ function RadialSoilingGauge({ pct, actionNeeded }) {
             stroke={strokeColor}
             strokeWidth="10"
             strokeLinecap="round"
-            filter="url(#gaugeGlow)"
           />
         )}
         <circle
@@ -120,7 +110,7 @@ function RadialSoilingGauge({ pct, actionNeeded }) {
           x={cx}
           y={cy + 2}
           textAnchor="middle"
-          fill="#f8fafc"
+          fill="#ffffff"
           fontSize="26"
           fontWeight="800"
         >
@@ -130,7 +120,7 @@ function RadialSoilingGauge({ pct, actionNeeded }) {
           x={cx}
           y={cy + 22}
           textAnchor="middle"
-          fill="#94a3b8"
+          fill="#cbd5e1"
           fontSize="11.5"
           fontWeight="500"
         >
@@ -206,20 +196,20 @@ export function OverviewBento({
       <div className="overview-aurora" aria-hidden="true" />
 
       <div className="relative z-10">
-        {/* TOP EDITORIAL HERO ZONE (Northline + Fernwood inspired) */}
+        {/* TOP EDITORIAL HERO ZONE */}
         <div className="px-5 sm:px-8 pt-7 pb-6">
-          {/* Top micro-badges */}
-          <div className="flex flex-wrap items-center justify-center gap-2.5 mb-5">
-            <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium px-3 py-1 rounded-full bg-slate-900/80 border border-slate-700/80 text-slate-300 backdrop-blur-md">
-              <Sun className="w-3.5 h-3.5 text-amber-400" />
+          {/* Metadata Pill Strip */}
+          <div className="flex flex-wrap items-center justify-center gap-2.5 mb-6">
+            <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium px-3.5 py-1 rounded-full bg-white/5 border border-white/10 text-slate-200 backdrop-blur-md">
+              <Sun className="w-3.5 h-3.5 text-[#F27457]" />
               {site} &bull; {profile.label}
             </span>
-            <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium px-3 py-1 rounded-full bg-slate-900/80 border border-slate-700/80 text-slate-300 backdrop-blur-md">
-              <Cpu className="w-3.5 h-3.5 text-amber-400" />
+            <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium px-3.5 py-1 rounded-full bg-white/5 border border-white/10 text-slate-200 backdrop-blur-md">
+              <Cpu className="w-3.5 h-3.5 text-[#F27457]" />
               {forecast?.model_source || s?.model_source || "XGBoost Soiling Forecaster"}
             </span>
-            <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 backdrop-blur-md">
-              <ShieldCheck className="w-3.5 h-3.5" />
+            <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium px-3.5 py-1 rounded-full bg-white/5 border border-white/10 text-emerald-300 backdrop-blur-md">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
               Data Hygiene: Active ({anomalyCount} scrubbed)
             </span>
           </div>
@@ -232,15 +222,15 @@ export function OverviewBento({
                 <div className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
                   {fmt(soilingPct, 2)}%
                 </div>
-                <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400 mt-1">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-300 mt-1">
                   SOILING LOSS
                 </div>
               </div>
               <div>
-                <div className="text-3xl sm:text-4xl font-extrabold tracking-tight text-rose-400">
+                <div className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#F27457]">
                   {fmt(s?.last_24h_lost_kwh, 0)} <span className="text-lg font-bold">kWh</span>
                 </div>
-                <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400 mt-1">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-300 mt-1">
                   LOST IN 24H ({scaleBadge.toUpperCase()})
                 </div>
               </div>
@@ -249,14 +239,13 @@ export function OverviewBento({
             {/* Center Editorial Headline + Dual Pill CTAs */}
             <div className="lg:col-span-6 text-center order-1 lg:order-2">
               <h1 className="overview-hero-title">
-                {deliveredPct}%{" "}
+                {deliveredPct}% of clean-sky output{" "}
                 <span className="overview-editorial-accent font-normal px-1">
                   reaching
                 </span>{" "}
-                <br className="hidden sm:inline" />
-                the clean-sky grid.
+                the grid.
               </h1>
-              <p className="mt-4 mb-0 text-sm sm:text-base text-slate-300/90 max-w-lg mx-auto leading-relaxed">
+              <p className="mt-4 mb-0 text-sm sm:text-base text-slate-200/90 max-w-lg mx-auto leading-relaxed">
                 Live clean-sky digital twin &amp; XGBoost soiling analytics &mdash;{" "}
                 <span className="text-white font-semibold">{daysSinceWash} days</span>{" "}
                 since last array wash.
@@ -270,7 +259,7 @@ export function OverviewBento({
                   onClick={onOpenWashModal}
                 >
                   <Sparkles className="w-4 h-4" />
-                  <span>+ LOG WASH COMPLETED</span>
+                  <span>LOG WASH COMPLETED</span>
                 </button>
 
                 {onOpenForecast && (
@@ -280,7 +269,7 @@ export function OverviewBento({
                     onClick={onOpenForecast}
                   >
                     <span>14-Day Forecast</span>
-                    <ArrowRight className="w-4 h-4 text-amber-400" />
+                    <ArrowRight className="w-4 h-4 text-[#F27457]" />
                   </button>
                 )}
               </div>
@@ -289,36 +278,36 @@ export function OverviewBento({
             {/* Right Flanking Callouts */}
             <div className="lg:col-span-3 grid grid-cols-2 lg:grid-cols-1 gap-4 lg:gap-6 order-3 text-center lg:text-right">
               <div>
-                <div className="text-3xl sm:text-4xl font-extrabold tracking-tight text-amber-300">
+                <div className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#F27457]">
                   {money(dailyRevLoss)}
                 </div>
-                <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400 mt-1">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-300 mt-1">
                   DAILY REVENUE BLEED
                 </div>
               </div>
               <div>
-                <div className="text-3xl sm:text-4xl font-extrabold tracking-tight text-emerald-400">
-                  {money(plan?.savings || 0)}
+                <div className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
+                  {money(totalRevLoss)}
                 </div>
-                <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400 mt-1">
-                  14-DAY NET SAVINGS
+                <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-300 mt-1">
+                  TOTAL REVENUE LOST ({daysSinceWash} DAYS)
                 </div>
               </div>
             </div>
           </div>
         </div>
 
-        {/* 3-CARD PERSPECTIVE FAN STAGE (Northline + Fernwood inspired) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 px-5 sm:px-8 pt-2 pb-8 items-stretch">
-          {/* LEFT TILTED CARD: Clean-Sky Energy Flow + Quick Log kWh */}
-          <section className="lg:col-span-4 overview-fan-card p-5 flex flex-col justify-between gap-4 lg:-rotate-[1.5deg] lg:translate-y-2 hover:rotate-0 hover:translate-y-0">
+        {/* BOTTOM 3 EQUAL-HEIGHT BENTO CARDS */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 px-5 sm:px-8 pt-2 pb-8 items-stretch">
+          {/* Card 1: Clean-Sky Energy Flow + Quick Log kWh */}
+          <section className="h-full overview-fan-card p-5 flex flex-col justify-between gap-4">
             <div>
               <div className="flex items-center justify-between gap-2 mb-3">
-                <h2 className="text-sm font-semibold text-slate-100 m-0 flex items-center gap-2">
+                <h2 className="text-sm font-semibold text-white m-0 flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-emerald-400" />
                   Clean-sky energy flow
                 </h2>
-                <span className="text-[11px] font-mono text-slate-400">
+                <span className="text-[11px] font-mono text-slate-300">
                   {deliveredPct}% grid
                 </span>
               </div>
@@ -327,7 +316,7 @@ export function OverviewBento({
 
               <div className="grid grid-cols-2 gap-2.5 mt-4">
                 <div className="bento-subbox">
-                  <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                  <div className="flex items-center gap-1.5 text-[11px] text-slate-300">
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                     <span>Delivered 24h</span>
                   </div>
@@ -336,11 +325,11 @@ export function OverviewBento({
                   </div>
                 </div>
                 <div className="bento-subbox">
-                  <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
-                    <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                  <div className="flex items-center gap-1.5 text-[11px] text-slate-300">
+                    <AlertTriangle className="w-3.5 h-3.5 text-[#F27457] shrink-0" />
                     <span>Lost 24h</span>
                   </div>
-                  <div className="text-base font-bold text-rose-400 mt-1">
+                  <div className="text-base font-bold text-[#F27457] mt-1">
                     {fmt(s?.last_24h_lost_kwh, 0)} kWh
                   </div>
                 </div>
@@ -348,12 +337,12 @@ export function OverviewBento({
             </div>
 
             <form onSubmit={onSubmitKwh} className="bento-subbox">
-              <div className="flex items-center justify-between gap-2 text-xs text-slate-300">
+              <div className="flex items-center justify-between gap-2 text-xs text-slate-200">
                 <span className="flex items-center gap-1.5 font-medium">
-                  <Zap className="w-3.5 h-3.5 text-amber-400" />
+                  <Zap className="w-3.5 h-3.5 text-[#F27457]" />
                   Quick Log Today&apos;s kWh
                 </span>
-                <span className="text-[10.5px] text-slate-500">Zero-CSV</span>
+                <span className="text-[10.5px] text-slate-400">Zero-CSV</span>
               </div>
               <div className="flex items-center gap-1.5 mt-2">
                 <input
@@ -377,7 +366,7 @@ export function OverviewBento({
               {kwhNote && (
                 <div
                   className={`text-[11px] mt-1.5 ${
-                    kwhNote.ok ? "text-emerald-400" : "text-rose-400"
+                    kwhNote.ok ? "text-emerald-400" : "text-[#F27457]"
                   }`}
                 >
                   {kwhNote.text}
@@ -386,11 +375,11 @@ export function OverviewBento({
             </form>
           </section>
 
-          {/* CENTER ELEVATED HERO CARD: Radial Soiling Gauge + Ambient Dust */}
-          <section className="lg:col-span-4 overview-fan-card overview-fan-center p-5 flex flex-col justify-between gap-3 lg:z-10 lg:-translate-y-1.5 hover:-translate-y-2">
+          {/* Card 2: Array Soiling State + Ambient Dust */}
+          <section className="h-full overview-fan-card overview-fan-center p-5 flex flex-col justify-between gap-3">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-slate-100 m-0 flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-amber-400" />
+              <h2 className="text-sm font-semibold text-white m-0 flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-[#F27457]" />
                 Array soiling state
               </h2>
               <span className={actionNeeded ? "bento-pill-coral" : "bento-pill-emerald"}>
@@ -401,11 +390,10 @@ export function OverviewBento({
 
             <RadialSoilingGauge pct={soilingPct} actionNeeded={actionNeeded} />
 
-            {/* Embedded Ambient Dust Meter */}
             <div className="bento-subbox space-y-2">
               <div className="flex items-center justify-between text-xs">
-                <span className="flex items-center gap-1.5 text-slate-400">
-                  <Wind className="w-3.5 h-3.5 text-sky-400" />
+                <span className="flex items-center gap-1.5 text-slate-300">
+                  <Wind className="w-3.5 h-3.5 text-slate-300" />
                   Ambient PM10 now
                 </span>
                 <strong className="text-white font-bold">
@@ -418,22 +406,22 @@ export function OverviewBento({
                   style={{ left: `${pm10MarkerPct}%` }}
                 />
               </div>
-              <div className="flex justify-between items-center text-[11px] text-slate-400">
+              <div className="flex justify-between items-center text-[11px] text-slate-300">
                 <span>Coarse dust</span>
-                <span className="text-slate-200 font-semibold">{fmt(dustNow, 0)} µg/m³</span>
+                <span className="text-white font-semibold">{fmt(dustNow, 0)} µg/m³</span>
               </div>
             </div>
           </section>
 
-          {/* RIGHT TILTED CARD: AI Wash Recommendation + 14-Day Strip */}
-          <aside className="lg:col-span-4 overview-fan-card p-5 flex flex-col justify-between gap-4 lg:rotate-[1.5deg] lg:translate-y-2 hover:rotate-0 hover:translate-y-0">
+          {/* Card 3: AI Wash Timeline + 14-Day Strip */}
+          <aside className="h-full overview-fan-card p-5 flex flex-col justify-between gap-4">
             <div>
               <div className="flex items-center justify-between gap-2 mb-2">
-                <h2 className="text-sm font-semibold text-slate-100 m-0 flex items-center gap-2">
+                <h2 className="text-sm font-semibold text-white m-0 flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-emerald-400" />
                   AI wash timeline
                 </h2>
-                <span className="bento-badge-icon amber" aria-hidden="true">
+                <span className="w-7 h-7 rounded-lg bg-white/5 border border-white/10 inline-flex items-center justify-center text-[#F27457]" aria-hidden="true">
                   <Calendar className="w-4 h-4" />
                 </span>
               </div>
@@ -442,23 +430,23 @@ export function OverviewBento({
                 <div className="text-3xl font-extrabold tracking-tight text-white">
                   {washBigDate}
                 </div>
-                <div className="text-xs text-slate-400">{washYearDay}</div>
+                <div className="text-xs text-slate-300">{washYearDay}</div>
               </div>
-              <div className="text-sm font-semibold text-amber-300 mt-1">{washSubhead}</div>
-              <p className="text-xs text-slate-400 mt-1 mb-0 leading-relaxed">
+              <div className="text-sm font-semibold text-[#F27457] mt-1">{washSubhead}</div>
+              <p className="text-xs text-slate-300 mt-1 mb-0 leading-relaxed">
                 {plan?.reason ||
                   `Cumulative energy loss exceeds ${money(cost)} wash cost with no heavy rain forecast.`}
               </p>
 
               <div className="grid grid-cols-2 gap-2.5 mt-3">
-                <div className="bento-subbox">
-                  <div className="text-[11px] text-slate-400">Net savings</div>
-                  <div className="text-base font-extrabold text-emerald-400 mt-0.5">
+                <div className="rounded-xl bg-emerald-400/15 border border-emerald-400/30 px-3 py-2.5">
+                  <div className="text-[11px] text-emerald-200">Net savings</div>
+                  <div className="text-base font-extrabold text-emerald-300 mt-0.5">
                     {money(plan?.savings || 0)}
                   </div>
                 </div>
-                <div className="bento-subbox">
-                  <div className="text-[11px] text-slate-400">Wash cost</div>
+                <div className="rounded-xl bg-white/5 border border-white/10 px-3 py-2.5">
+                  <div className="text-[11px] text-slate-300">Wash cost</div>
                   <div className="text-base font-extrabold text-white mt-0.5">
                     {money(cost)}
                   </div>
@@ -494,7 +482,7 @@ export function OverviewBento({
               </div>
 
               {hoveredBar != null && rows14[hoveredBar] ? (
-                <div className="text-xs text-slate-200 bg-slate-900/90 border border-slate-700/80 rounded-lg px-3 py-1.5 flex justify-between">
+                <div className="text-xs text-slate-100 bg-slate-900/70 border border-white/10 rounded-lg px-3 py-1.5 flex justify-between">
                   <span>{day(rows14[hoveredBar].date, true)}</span>
                   <span>
                     {fmt(rows14[hoveredBar].predicted_soiling_pct, 2)}% &middot;{" "}
@@ -502,13 +490,13 @@ export function OverviewBento({
                   </span>
                 </div>
               ) : (
-                <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
+                <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-300">
                   <span className="flex items-center gap-1.5">
-                    <i className="w-2.5 h-2.5 rounded-sm bg-amber-500 inline-block" />
+                    <i className="w-2.5 h-2.5 rounded-sm bg-white/15 inline-block" />
                     Soiling
                   </span>
                   <span className="flex items-center gap-1.5">
-                    <i className="w-2.5 h-2.5 rounded-sm bg-sky-400 inline-block" />
+                    <i className="w-2.5 h-2.5 rounded-sm bg-sky-400/60 inline-block" />
                     Rain &ge;5mm
                   </span>
                   <span className="flex items-center gap-1.5">
@@ -522,52 +510,52 @@ export function OverviewBento({
         </div>
 
         {/* BOTTOM 5-COLUMN TIDEWELL-STYLE TELEMETRY STRIP */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 border-t border-slate-800/90 bg-[#090D16]/80 backdrop-blur-md">
-          <div className="px-5 py-4 border-t-2 border-amber-400">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-300">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 border-t border-white/10 bg-[#1E2736]/60 backdrop-blur-md">
+          <div className="px-5 py-4 border-t-2 border-[#F27457]">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#F27457]">
               <Activity className="w-3.5 h-3.5" />
               <span>Clean-Sky Twin</span>
             </div>
             <div className="text-sm font-bold text-white mt-1">{scaleBadge}</div>
-            <div className="text-[11px] text-slate-400">{daysSinceWash}d since last wash</div>
+            <div className="text-[11px] text-slate-300">{daysSinceWash}d since last wash</div>
           </div>
 
           <div className="px-5 py-4 border-t-2 border-transparent">
-            <div className="flex items-center gap-1.5 text-xs font-medium text-slate-400">
-              <IndianRupee className="w-3.5 h-3.5 text-rose-400" />
+            <div className="flex items-center gap-1.5 text-xs font-medium text-slate-300">
+              <IndianRupee className="w-3.5 h-3.5 text-[#F27457]" />
               <span>Total Revenue Lost</span>
             </div>
             <div className="text-sm font-bold text-white mt-1">{money(totalRevLoss)}</div>
-            <div className="text-[11px] text-slate-400">
+            <div className="text-[11px] text-slate-300">
               At ₹{fmt(tariff, 1)}/kWh tariff
             </div>
           </div>
 
           <div className="px-5 py-4 border-t-2 border-transparent">
-            <div className="flex items-center gap-1.5 text-xs font-medium text-slate-400">
-              <Wind className="w-3.5 h-3.5 text-sky-400" />
+            <div className="flex items-center gap-1.5 text-xs font-medium text-slate-300">
+              <Wind className="w-3.5 h-3.5 text-slate-300" />
               <span>Ambient Dust</span>
             </div>
             <div className="text-sm font-bold text-white mt-1">{fmt(pm10Now, 1)} µg/m³</div>
-            <div className="text-[11px] text-slate-400">Coarse {fmt(dustNow, 0)} µg/m³</div>
+            <div className="text-[11px] text-slate-300">Coarse {fmt(dustNow, 0)} µg/m³</div>
           </div>
 
           <div className="px-5 py-4 border-t-2 border-transparent">
-            <div className="flex items-center gap-1.5 text-xs font-medium text-slate-400">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-slate-300">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
               <span>Telemetry Quality</span>
             </div>
             <div className="text-sm font-bold text-white mt-1">{qualityFlag}</div>
-            <div className="text-[11px] text-slate-400">{anomalyCount} intervals scrubbed</div>
+            <div className="text-[11px] text-slate-300">{anomalyCount} intervals scrubbed</div>
           </div>
 
           <div className="px-5 py-4 border-t-2 border-transparent col-span-2 sm:col-span-1">
-            <div className="flex items-center gap-1.5 text-xs font-medium text-slate-400">
-              <Clock className="w-3.5 h-3.5 text-amber-400" />
+            <div className="flex items-center gap-1.5 text-xs font-medium text-slate-300">
+              <Clock className="w-3.5 h-3.5 text-[#F27457]" />
               <span>Gateway Sync</span>
             </div>
             <div className="text-sm font-bold text-white mt-1 truncate">{lastUpdatedLabel}</div>
-            <div className="text-[11px] text-slate-400">Uno Q HIL &bull; Open-Meteo</div>
+            <div className="text-[11px] text-slate-300">Uno Q HIL &bull; Open-Meteo</div>
           </div>
         </div>
       </div>

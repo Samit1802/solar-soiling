@@ -33,18 +33,18 @@ export function FlowBar({ soilingLossPct }) {
           <Zap className="w-5 h-5" />
         </div>
 
-        <span className="text-xs text-slate-400 text-center">Sunlight</span>
+        <span className="text-xs text-slate-300 text-center">Sunlight</span>
         <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-xs text-slate-300">
           <span className="flex items-center gap-1.5">
             <i className="w-2.5 h-2.5 rounded-sm bg-emerald-400 inline-block" />
             Delivered <strong className="text-white">{deliveredPct}%</strong>
           </span>
           <span className="flex items-center gap-1.5">
-            <i className="w-2.5 h-2.5 rounded-sm bg-rose-400 inline-block" />
+            <i className="w-2.5 h-2.5 rounded-sm bg-[#F27457] inline-block" />
             Lost to dust <strong className="text-white">{lostPct}%</strong>
           </span>
         </div>
-        <span className="text-xs text-slate-400 text-center">Grid</span>
+        <span className="text-xs text-slate-300 text-center">Grid</span>
       </div>
     </div>
   );

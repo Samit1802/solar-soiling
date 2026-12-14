@@ -157,18 +157,18 @@ function TopNav({
         {/* Left: Two-Line Brand + Compact Plant Selector */}
         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 md:shrink-0">
           <div className="shrink-0">
-            <SolarCleanLogo />
+            <SolarCleanLogo variant="coral" />
           </div>
           <div className="flex flex-col justify-center min-w-0">
             <span className="text-base font-bold tracking-tight text-white leading-tight whitespace-nowrap">
-              SolarClean <b className="text-amber-400">AI</b>
+              SolarClean <b className="text-[#F27457]">AI</b>
             </span>
             {plantOptions.length > 0 && (
               <label className="bento-plant-select-wrap mt-1 max-w-full">
                 <span
                   className={
                     "w-2 h-2 rounded-full shrink-0 " +
-                    (error || data?.demo ? "bg-amber-400" : "bg-emerald-400")
+                    (error || data?.demo ? "bg-[#F27457]" : "bg-emerald-400")
                   }
                   aria-hidden="true"
                 />
@@ -189,8 +189,8 @@ function TopNav({
           </div>
         </div>
 
-        {/* Center: Spacious 4-Tab Navigation Bar */}
-        <nav className="hidden md:flex items-center gap-1.5 lg:gap-2 xl:gap-3 shrink-0" aria-label="Dashboard sections">
+        {/* Center: Frosted Glass Pill Container for 4 Navigation Tabs */}
+        <nav className="hidden md:flex items-center gap-1 shrink-0 bento-nav-pill-wrap" aria-label="Dashboard sections">
           {TABS.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
