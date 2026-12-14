@@ -2,13 +2,11 @@ import { useState } from "react";
 import {
   Eye,
   EyeOff,
-  Lock,
-  Mail,
-  User,
   AlertCircle,
   Sparkles,
-  ShieldCheck,
+  Loader2,
 } from "lucide-react";
+import solarHeroImg from "./assets/solar-hero.jpg";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "http://127.0.0.1:8000";
 
@@ -61,6 +59,11 @@ export function Login({ onAuthenticated }) {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
+  function switchMode(nextMode) {
+    setMode(nextMode);
+    setErrorMsg("");
+  }
+
   async function handleSubmit(e) {
     e.preventDefault();
     setErrorMsg("");
@@ -104,136 +107,157 @@ export function Login({ onAuthenticated }) {
   }
 
   return (
-    <div className="auth-shell">
-      <section className="auth-card" aria-label="SolarClean AI SCADA Authentication">
-        <div className="auth-header">
-          <div className="auth-brand">
-            <SolarCleanLogo />
-            <div>
-              <div className="auth-title">
+    <div className="solar-auth-page" aria-label="SolarClean AI Authentication">
+      <section
+        className="solar-hero"
+        style={{ backgroundImage: `url(${solarHeroImg})` }}
+      >
+        <div className="solar-hero-overlay" />
+        <div className="solar-hero-inner wrap">
+          <nav className="solar-nav flex items-center justify-between gap-4" aria-label="Primary">
+            <div className="solar-wordmark flex items-center gap-2.5">
+              <SolarCleanLogo />
+              <span>
                 SolarClean <b>AI</b>
-              </div>
-              <div className="auth-subtitle">SCADA Fleet &amp; Soiling Control</div>
+              </span>
             </div>
-          </div>
-          <span className="pill blue">
-            <ShieldCheck />
-            JWT
-          </span>
-        </div>
 
-        <div className="auth-tabs" role="tablist" aria-label="Authentication mode">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === "login"}
-            className={mode === "login" ? "active" : ""}
-            onClick={() => {
-              setMode("login");
-              setErrorMsg("");
-            }}
-          >
-            Sign In
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === "register"}
-            className={mode === "register" ? "active" : ""}
-            onClick={() => {
-              setMode("register");
-              setErrorMsg("");
-            }}
-          >
-            Create Account
-          </button>
-        </div>
-
-        <form className="auth-form" onSubmit={handleSubmit}>
-          {mode === "register" && (
-            <label className="auth-field">
-              <span>Full Name</span>
-              <div className="auth-input-wrap">
-                <User />
-                <input
-                  type="text"
-                  required
-                  minLength={2}
-                  autoComplete="name"
-                  placeholder="Plant Operator Name"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                />
-              </div>
-            </label>
-          )}
-
-          <label className="auth-field">
-            <span>Email</span>
-            <div className="auth-input-wrap">
-              <Mail />
-              <input
-                type="email"
-                required
-                autoComplete="email"
-                placeholder="operator@solarclean.ai"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
+            <div className="solar-nav-links hidden md:flex items-center gap-7">
+              <span title="Clean-sky pvlib & inverter physics digital twin">
+                Digital Twin
+              </span>
+              <span title="Open-Meteo + XGBoost 14-day dust accumulation forecast">
+                14-Day Forecast
+              </span>
+              <span title="Economically optimal array wash scheduling & INR net savings">
+                Wash ROI
+              </span>
             </div>
-          </label>
 
-          <label className="auth-field">
-            <span>Password</span>
-            <div className="auth-input-wrap">
-              <Lock />
-              <input
-                type={showPassword ? "text" : "password"}
-                required
-                minLength={mode === "register" ? 6 : 1}
-                autoComplete={mode === "login" ? "current-password" : "new-password"}
-                placeholder={mode === "register" ? "At least 6 characters" : "Enter password"}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-              <button
-                type="button"
-                className="auth-eye"
-                aria-label={showPassword ? "Hide password" : "Show password"}
-                onClick={() => setShowPassword((v) => !v)}
-              >
-                {showPassword ? <EyeOff /> : <Eye />}
-              </button>
-            </div>
-          </label>
-
-          {errorMsg && (
-            <div className="auth-error" role="alert">
-              <AlertCircle />
-              <span>{errorMsg}</span>
-            </div>
-          )}
-
-          <button type="submit" className="primary w-full auth-submit" disabled={loading}>
-            {loading
-              ? mode === "login"
-                ? "Signing in…"
-                : "Creating account…"
-              : mode === "login"
-                ? "Sign In"
-                : "Create Account"}
-          </button>
-        </form>
-
-        {import.meta.env.DEV && (
-          <div className="auth-dev-helper">
-            <button type="button" className="auth-quickfill" onClick={quickFillAdmin}>
-              <Sparkles />
-              Demo / Admin Quick Fill
+            <button
+              type="button"
+              className="solar-nav-cta"
+              onClick={() => switchMode(mode === "login" ? "register" : "login")}
+            >
+              {mode === "login" ? "Create Account" : "Sign In"}
             </button>
+          </nav>
+
+          <div className="solar-hero-copy">
+            <h1>SOLAR INTELLIGENCE TO MAXIMIZE EVERY MEGAWATT</h1>
+            <p>Clean-sky digital twin &amp; predictive soiling analytics</p>
           </div>
-        )}
+        </div>
       </section>
+
+      <main className="solar-lower">
+        <div className="wrap flex flex-col items-center">
+          <section
+            className="solar-login-card -mt-24"
+            aria-labelledby="auth-card-heading"
+          >
+            <h2 id="auth-card-heading" className="solar-card-title">
+              {mode === "login" ? "PLANT OPERATOR LOGIN" : "CREATE PLANT ACCOUNT"}
+            </h2>
+
+            <form className="solar-card-form" onSubmit={handleSubmit}>
+              {mode === "register" && (
+                <label className="solar-pill-field">
+                  <span>Full Name</span>
+                  <input
+                    type="text"
+                    required
+                    minLength={2}
+                    autoComplete="name"
+                    placeholder="Plant Operator Name"
+                    className="solar-pill-input"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                  />
+                </label>
+              )}
+
+              <label className="solar-pill-field">
+                <span>Email Address</span>
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  placeholder="operator@solarclean.ai"
+                  className="solar-pill-input"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </label>
+
+              <label className="solar-pill-field">
+                <span>Password</span>
+                <div className="solar-pill-pw-wrap">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    required
+                    minLength={mode === "register" ? 6 : 1}
+                    autoComplete={mode === "login" ? "current-password" : "new-password"}
+                    placeholder={mode === "register" ? "Minimum 6 characters" : "Enter password"}
+                    className="solar-pill-input solar-pill-input-pw"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="solar-pw-toggle"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    onClick={() => setShowPassword((v) => !v)}
+                  >
+                    {showPassword ? <EyeOff /> : <Eye />}
+                  </button>
+                </div>
+              </label>
+
+              {errorMsg && (
+                <div className="solar-auth-error" role="alert">
+                  <AlertCircle />
+                  <span>{errorMsg}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="solar-submit-pill"
+                disabled={loading}
+              >
+                {loading && <Loader2 className="animate-spin" />}
+                <span>
+                  {loading
+                    ? mode === "login"
+                      ? "SIGNING IN..."
+                      : "CREATING ACCOUNT..."
+                    : mode === "login"
+                      ? "SIGN IN TO DASHBOARD"
+                      : "CREATE PLANT ACCOUNT"}
+                </span>
+              </button>
+            </form>
+
+            {import.meta.env.DEV && (
+              <div className="solar-dev-wrap">
+                <button
+                  type="button"
+                  className="solar-dev-quickfill"
+                  onClick={quickFillAdmin}
+                >
+                  <Sparkles />
+                  Demo / Admin Quick Fill
+                </button>
+              </div>
+            )}
+          </section>
+
+          <footer className="solar-footer">
+            SolarClean AI &bull; Utility PV Telemetry &amp; Wash Optimization
+          </footer>
+        </div>
+      </main>
     </div>
   );
 }
