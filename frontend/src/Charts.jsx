@@ -147,6 +147,7 @@ export function OverviewBento({
   busy,
   onOpenWashModal,
   onOpenForecast,
+  animateEntrance = false,
 }) {
   const [hoveredBar, setHoveredBar] = useState(null);
   const soilingPct = Number(s?.current_soiling_pct || 0);
@@ -217,7 +218,11 @@ export function OverviewBento({
           {/* 3-Column Hero: Flanking Stats + Center Headline & Dual CTAs */}
           <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-6">
             {/* Left Flanking Callouts */}
-            <div className="lg:col-span-3 grid grid-cols-2 lg:grid-cols-1 gap-4 lg:gap-6 order-2 lg:order-1 text-center lg:text-left">
+            <div
+              className={`lg:col-span-3 grid grid-cols-2 lg:grid-cols-1 gap-4 lg:gap-6 order-2 lg:order-1 text-center lg:text-left ${
+                animateEntrance ? "reveal-hero-wipe" : ""
+              }`}
+            >
               <div>
                 <div className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
                   {fmt(soilingPct, 2)}%
@@ -237,7 +242,11 @@ export function OverviewBento({
             </div>
 
             {/* Center Editorial Headline + Dual Pill CTAs */}
-            <div className="lg:col-span-6 text-center order-1 lg:order-2">
+            <div
+              className={`lg:col-span-6 text-center order-1 lg:order-2 ${
+                animateEntrance ? "reveal-hero-wipe" : ""
+              }`}
+            >
               <h1 className="overview-hero-title">
                 {deliveredPct}% of clean-sky output{" "}
                 <span className="overview-editorial-accent font-normal px-1">
@@ -276,7 +285,11 @@ export function OverviewBento({
             </div>
 
             {/* Right Flanking Callouts */}
-            <div className="lg:col-span-3 grid grid-cols-2 lg:grid-cols-1 gap-4 lg:gap-6 order-3 text-center lg:text-right">
+            <div
+              className={`lg:col-span-3 grid grid-cols-2 lg:grid-cols-1 gap-4 lg:gap-6 order-3 text-center lg:text-right ${
+                animateEntrance ? "reveal-hero-wipe" : ""
+              }`}
+            >
               <div>
                 <div className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#F27457]">
                   {money(dailyRevLoss)}
@@ -300,7 +313,11 @@ export function OverviewBento({
         {/* BOTTOM 3 EQUAL-HEIGHT BENTO CARDS */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 px-5 sm:px-8 pt-2 pb-8 items-stretch">
           {/* Card 1: Clean-Sky Energy Flow + Quick Log kWh */}
-          <section className="h-full overview-fan-card p-5 flex flex-col justify-between gap-4">
+          <section
+            className={`h-full overview-fan-card p-5 flex flex-col justify-between gap-4 ${
+              animateEntrance ? "reveal-card-curtain reveal-delay-1" : ""
+            }`}
+          >
             <div>
               <div className="flex items-center justify-between gap-2 mb-3">
                 <h2 className="text-sm font-semibold text-white m-0 flex items-center gap-2">
@@ -376,7 +393,11 @@ export function OverviewBento({
           </section>
 
           {/* Card 2: Array Soiling State + Ambient Dust */}
-          <section className="h-full overview-fan-card overview-fan-center p-5 flex flex-col justify-between gap-3">
+          <section
+            className={`h-full overview-fan-card overview-fan-center p-5 flex flex-col justify-between gap-3 ${
+              animateEntrance ? "reveal-card-curtain reveal-delay-2" : ""
+            }`}
+          >
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-white m-0 flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-[#F27457]" />
@@ -414,7 +435,11 @@ export function OverviewBento({
           </section>
 
           {/* Card 3: AI Wash Timeline + 14-Day Strip */}
-          <aside className="h-full overview-fan-card p-5 flex flex-col justify-between gap-4">
+          <aside
+            className={`h-full overview-fan-card p-5 flex flex-col justify-between gap-4 ${
+              animateEntrance ? "reveal-card-curtain reveal-delay-3" : ""
+            }`}
+          >
             <div>
               <div className="flex items-center justify-between gap-2 mb-2">
                 <h2 className="text-sm font-semibold text-white m-0 flex items-center gap-2">

@@ -2791,3 +2791,48 @@ main.wrap {
   border-color: rgba(255, 255, 255, 0.25);
   filter: none;
 }
+
+/* =========================================================
+   Overview One-Time Clip-Path Entrance Reveal
+   ========================================================= */
+@media (prefers-reduced-motion: no-preference) {
+  .reveal-hero-wipe {
+    will-change: clip-path, transform;
+    animation: hero-vertical-wipe 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .reveal-card-curtain {
+    will-change: clip-path;
+    animation: card-curtain-wipe 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .reveal-delay-1 {
+    animation-delay: 180ms;
+  }
+  .reveal-delay-2 {
+    animation-delay: 280ms;
+  }
+  .reveal-delay-3 {
+    animation-delay: 380ms;
+  }
+}
+@keyframes hero-vertical-wipe {
+  0% {
+    clip-path: inset(100% 0 0 0);
+    transform: translateY(14px);
+    opacity: 0.4;
+  }
+  100% {
+    clip-path: inset(0% 0 0 0);
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+@keyframes card-curtain-wipe {
+  0% {
+    clip-path: inset(0 100% 0 0);
+    opacity: 0.45;
+  }
+  100% {
+    clip-path: inset(0 0% 0 0);
+    opacity: 1;
+  }
+}

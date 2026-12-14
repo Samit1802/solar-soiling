@@ -529,6 +529,7 @@ function Dashboard({
   actionBusy,
   washBanner,
   setWashBanner,
+  animateOverviewEntrance,
 }) {
   const { site, plants, status, history, rec, fleet, forecast, demo } = data;
   const [draft, setDraft] = useState({});
@@ -620,6 +621,7 @@ function Dashboard({
           busy={busy}
           onOpenWashModal={() => washDialogRef.current?.showModal()}
           onOpenForecast={() => setActiveTab("forecast")}
+          animateEntrance={animateOverviewEntrance}
         />
       )}
 
@@ -701,6 +703,7 @@ export default function App() {
   const [undoWash, setUndoWash] = useState(null);
   const [undoBusy, setUndoBusy] = useState(false);
   const [syncShowcaseHold, setSyncShowcaseHold] = useState(false);
+  const [overviewRevealDone, setOverviewRevealDone] = useState(false);
   const syncTimerRef = useRef(null);
   const undoTimerRef = useRef(null);
   const connectDialog = useRef(null);
@@ -737,12 +740,22 @@ export default function App() {
       syncTimerRef.current = null;
     }
     setSyncShowcaseHold(false);
+    setOverviewRevealDone(false);
     localStorage.removeItem(TOKEN_KEY);
     setToken(null);
     setSelectedSite(utility);
     setActiveTab("overview");
     void mutate(undefined, { revalidate: false });
   }
+
+  const showPlantSyncOverlay = Boolean(token) && ((!data && !error) || (syncShowcaseHold && !error));
+  const animateOverviewEntrance = Boolean(token && data && !showPlantSyncOverlay && !overviewRevealDone);
+
+  useEffect(() => {
+    if (!animateOverviewEntrance) return;
+    const t = setTimeout(() => setOverviewRevealDone(true), 1150);
+    return () => clearTimeout(t);
+  }, [animateOverviewEntrance]);
 
   if (!token) {
     return (
@@ -821,8 +834,6 @@ export default function App() {
     }
   }
 
-  const showPlantSyncOverlay = (!data && !error) || (syncShowcaseHold && !error);
-
   return (
     <div className="bento-app-shell">
       {showPlantSyncOverlay && <PlantSyncOverlay />}
@@ -889,6 +900,7 @@ export default function App() {
             actionBusy={washBusy}
             washBanner={washBanner}
             setWashBanner={setWashBanner}
+            animateOverviewEntrance={animateOverviewEntrance}
             choose={(s) => {
               handleSelectPlant(s);
               setActiveTab("overview");
