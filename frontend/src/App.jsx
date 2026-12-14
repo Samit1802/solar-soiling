@@ -991,6 +991,15 @@ export default function App() {
             }}
           />
         ) : null}
+        <footer className="mt-12 border-t border-white/15 py-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-300">
+          <span>SolarClean AI &bull; Jodhpur 3 MW Utility Plant</span>
+          <a
+            href="tel:+917878137821"
+            className="text-white hover:text-[#F27457] font-medium no-underline transition-colors"
+          >
+            Operator Support: +91 7878137821
+          </a>
+        </footer>
       </main>
 
       <dialog

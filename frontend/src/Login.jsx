@@ -376,8 +376,14 @@ export function Login({ onAuthenticated }) {
           </div>
         </main>
 
-        <footer className="glass-footer">
-          SolarClean AI &bull; Utility PV Telemetry &amp; Wash Optimization
+        <footer className="glass-footer flex flex-wrap items-center justify-between gap-3 px-6">
+          <span>SolarClean AI &bull; Jodhpur 3 MW Utility Plant</span>
+          <a
+            href="tel:+917878137821"
+            className="text-white/90 hover:text-[#F27457] font-medium no-underline transition-colors"
+          >
+            Operator Support: +91 7878137821
+          </a>
         </footer>
       </div>
     </div>

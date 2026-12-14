@@ -469,6 +469,22 @@ export function PlantSettingsTab({
     }
   }
 
+  const [contactPhone, setContactPhone] = useState(
+    () => localStorage.getItem("solarclean_operator_phone") || "+91 7878137821",
+  );
+  const [smsAlerts, setSmsAlerts] = useState(
+    () => localStorage.getItem("solarclean_operator_sms") !== "false",
+  );
+  const [contactSaved, setContactSaved] = useState(false);
+
+  function saveOperatorContact(e) {
+    e.preventDefault();
+    localStorage.setItem("solarclean_operator_phone", contactPhone.trim() || "+91 7878137821");
+    localStorage.setItem("solarclean_operator_sms", String(smsAlerts));
+    setContactSaved(true);
+    setTimeout(() => setContactSaved(false), 3000);
+  }
+
   return (
     <div className="space-y-6">
       <section className="bento-card p-6 space-y-6">
@@ -645,6 +661,55 @@ export function PlantSettingsTab({
           </div>
         </section>
       )}
+
+      {/* Operator & Alert Contact */}
+      <section className="bg-[#1E293B]/68 backdrop-blur-md border border-white/18 rounded-2xl p-6 space-y-4">
+        <div>
+          <h2 className="text-lg font-bold text-white m-0">Operator &amp; Alert Contact</h2>
+          <p className="text-sm text-slate-300 mt-1 mb-0">
+            Primary on-site O&amp;M contact for wash dispatch and threshold alerts
+          </p>
+        </div>
+
+        <form onSubmit={saveOperatorContact} className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+          <label className="md:col-span-5 text-sm text-slate-200 flex flex-col gap-1.5">
+            <span>Primary Operator Phone</span>
+            <input
+              type="tel"
+              value={contactPhone}
+              onChange={(e) => setContactPhone(e.target.value)}
+              placeholder="+91 7878137821"
+              className="rounded-xl bg-slate-900/60 border border-white/15 px-3.5 py-2 text-sm text-white outline-none focus:border-[#F27457]"
+            />
+          </label>
+
+          <label className="md:col-span-5 flex items-center gap-2.5 text-sm text-slate-200 pb-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={smsAlerts}
+              onChange={(e) => setSmsAlerts(e.target.checked)}
+              className="w-4 h-4 accent-[#F27457]"
+            />
+            <span>Wash Recommendation SMS/WhatsApp Alerts</span>
+          </label>
+
+          <div className="md:col-span-2 flex justify-end">
+            <button
+              type="submit"
+              className="w-full md:w-auto px-4 py-2 rounded-xl bg-[#F27457] hover:bg-[#E06346] text-white font-bold text-sm border-0"
+            >
+              Save Contact
+            </button>
+          </div>
+        </form>
+
+        {contactSaved && (
+          <p role="status" className="m-0 text-sm text-emerald-300 flex items-center gap-1.5">
+            <CheckCircle2 className="w-4 h-4" />
+            Operator contact saved ({contactPhone}).
+          </p>
+        )}
+      </section>
     </div>
   );
 }
