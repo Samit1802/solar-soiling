@@ -133,7 +133,6 @@ function TopNav({
   onSelectSite,
   onSync,
   busy,
-  onQuickWash,
   onSignOut,
   error,
 }) {
@@ -153,41 +152,44 @@ function TopNav({
 
   return (
     <header className="bento-topbar">
-      <div className="max-w-7xl mx-auto px-4 py-2.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2">
-        {/* Left: Golden Sun Badge + SolarClean AI + Live Pill + Compact Plant Selector */}
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="flex items-center gap-2 shrink-0">
+      <div className="max-w-7xl mx-auto px-4 lg:px-6 h-20 flex items-center justify-between gap-3 lg:gap-4 xl:gap-8">
+        {/* Left: Two-Line Brand + Compact Plant Selector */}
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 md:shrink-0">
+          <div className="shrink-0">
             <SolarCleanLogo />
-            <span className="text-base font-bold tracking-tight text-white whitespace-nowrap">
+          </div>
+          <div className="flex flex-col justify-center min-w-0">
+            <span className="text-base font-bold tracking-tight text-white leading-tight whitespace-nowrap">
               SolarClean <b className="text-amber-400">AI</b>
             </span>
+            {plantOptions.length > 0 && (
+              <label className="bento-plant-select-wrap mt-1 max-w-full">
+                <span
+                  className={
+                    "w-2 h-2 rounded-full shrink-0 " +
+                    (error || data?.demo ? "bg-amber-400" : "bg-emerald-400")
+                  }
+                  aria-hidden="true"
+                />
+                <select
+                  aria-label="Select plant"
+                  className="bento-plant-select"
+                  value={data?.site ?? selectedSite}
+                  onChange={(e) => onSelectSite(e.target.value)}
+                >
+                  {plantOptions.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
-
-          <span className={"bento-live-pill " + (error || data?.demo ? "gold" : "green")}>
-            <i />
-            {error ? "Offline" : data?.demo ? "Demo telemetry" : "Live telemetry"}
-          </span>
-
-          {plantOptions.length > 0 && (
-            <label className="bento-plant-select-wrap">
-              <select
-                aria-label="Select plant"
-                className="bento-plant-select"
-                value={data?.site ?? selectedSite}
-                onChange={(e) => onSelectSite(e.target.value)}
-              >
-                {plantOptions.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
         </div>
 
-        {/* Center: 4 Navigation Tabs */}
-        <nav className="hidden md:flex items-center gap-1" aria-label="Dashboard sections">
+        {/* Center: Spacious 4-Tab Navigation Bar */}
+        <nav className="hidden md:flex items-center gap-1.5 lg:gap-2 xl:gap-3 shrink-0" aria-label="Dashboard sections">
           {TABS.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -196,48 +198,37 @@ function TopNav({
                 key={tab.id}
                 type="button"
                 aria-current={active ? "page" : undefined}
-                className={"bento-nav-tab " + (active ? "active" : "")}
+                className={"bento-nav-tab whitespace-nowrap " + (active ? "active" : "")}
                 onClick={() => onSelectTab(tab.id)}
               >
-                <Icon className="w-4 h-4" />
+                <Icon className="w-4 h-4 shrink-0" />
                 <span>{tab.label}</span>
               </button>
             );
           })}
         </nav>
 
-        {/* Right: Compact Sync + Quick Log Wash + Sign Out */}
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Right: Minimal Utility Actions (Sync Icon + Sign Out) */}
+        <div className="flex items-center gap-2 lg:gap-3 shrink-0">
           <button
             type="button"
-            className="bento-top-btn"
+            className="bento-top-btn p-2"
             aria-label="Sync telemetry"
+            title="Sync telemetry"
             onClick={onSync}
             disabled={busy}
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${busy ? "animate-spin" : ""}`} />
-            <span className="hidden sm:inline">Sync</span>
+            <RefreshCw className={`w-4 h-4 ${busy ? "animate-spin" : ""}`} />
           </button>
-
-          {data && !data.empty && (
-            <button
-              type="button"
-              className="bento-top-wash-btn"
-              onClick={onQuickWash}
-            >
-              <Droplets className="w-3.5 h-3.5" />
-              <span>+ Log Wash</span>
-            </button>
-          )}
 
           <button
             type="button"
-            className="bento-top-btn"
+            className="bento-top-btn whitespace-nowrap"
             onClick={onSignOut}
             aria-label="Sign Out"
           >
-            <LogOut className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Sign Out</span>
+            <LogOut className="w-3.5 h-3.5 shrink-0" />
+            <span>Sign Out</span>
           </button>
         </div>
       </div>
@@ -780,7 +771,6 @@ export default function App() {
         onSelectSite={handleSelectPlant}
         onSync={() => mutate()}
         busy={isValidating}
-        onQuickWash={() => washDialog.current?.showModal()}
         onSignOut={handleSignOut}
       />
 
