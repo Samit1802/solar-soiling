@@ -2357,3 +2357,278 @@ main.wrap {
     max-width: 138px;
   }
 }
+
+@media (max-width: 640px) {
+  .bento-plant-select {
+    max-width: 138px;
+  }
+}
+
+/* =========================================================
+   PlantSyncOverlay — Power-Up Perimeter, Circuit & PV Ray
+   ========================================================= */
+.plant-sync-aura {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 0% 50%, rgba(245, 158, 11, 0.16) 0%, transparent 42%),
+    radial-gradient(circle at 100% 50%, rgba(16, 185, 129, 0.14) 0%, transparent 42%),
+    radial-gradient(circle at 50% 35%, rgba(245, 158, 11, 0.14) 0%, transparent 50%);
+  animation: side-aura-pulse 2.6s ease-in-out infinite;
+}
+@keyframes side-aura-pulse {
+  0%, 100% {
+    opacity: 0.65;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+}
+
+/* Perimeter high-voltage busbar beams */
+.plant-sync-edge {
+  position: fixed;
+  pointer-events: none;
+  z-index: 2;
+}
+.plant-sync-edge-top {
+  top: 0;
+  left: 0;
+  width: 42%;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, #f59e0b, #34d399, transparent);
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.85), 0 0 32px rgba(16, 185, 129, 0.55);
+  animation: edge-race-x 1.9s linear infinite;
+}
+.plant-sync-edge-bottom {
+  bottom: 0;
+  right: 0;
+  width: 42%;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, #10b981, #fbbf24, transparent);
+  box-shadow: 0 0 18px rgba(16, 185, 129, 0.85), 0 0 32px rgba(245, 158, 11, 0.55);
+  animation: edge-race-x-rev 1.9s linear infinite;
+}
+.plant-sync-edge-right {
+  top: 0;
+  right: 0;
+  width: 3px;
+  height: 42%;
+  background: linear-gradient(180deg, transparent, #f59e0b, #10b981, transparent);
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.85), 0 0 32px rgba(16, 185, 129, 0.55);
+  animation: edge-race-y 1.9s linear infinite;
+  animation-delay: 0.45s;
+}
+.plant-sync-edge-left {
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  height: 42%;
+  background: linear-gradient(180deg, transparent, #10b981, #f59e0b, transparent);
+  box-shadow: 0 0 18px rgba(16, 185, 129, 0.85), 0 0 32px rgba(245, 158, 11, 0.55);
+  animation: edge-race-y-rev 1.9s linear infinite;
+  animation-delay: 0.45s;
+}
+@keyframes edge-race-x {
+  0% { transform: translateX(-110%); opacity: 0.2; }
+  20%, 80% { opacity: 1; }
+  100% { transform: translateX(260%); opacity: 0.2; }
+}
+@keyframes edge-race-x-rev {
+  0% { transform: translateX(110%); opacity: 0.2; }
+  20%, 80% { opacity: 1; }
+  100% { transform: translateX(-260%); opacity: 0.2; }
+}
+@keyframes edge-race-y {
+  0% { transform: translateY(-110%); opacity: 0.2; }
+  20%, 80% { opacity: 1; }
+  100% { transform: translateY(260%); opacity: 0.2; }
+}
+@keyframes edge-race-y-rev {
+  0% { transform: translateY(110%); opacity: 0.2; }
+  20%, 80% { opacity: 1; }
+  100% { transform: translateY(-260%); opacity: 0.2; }
+}
+
+/* Symmetrical side circuit traces */
+.plant-sync-side-trace {
+  position: fixed;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 110px;
+  height: 76vh;
+  max-height: 600px;
+  pointer-events: none;
+  opacity: 0.65;
+  z-index: 1;
+}
+.plant-sync-side-trace.right-0 {
+  transform: translateY(-50%) scaleX(-1);
+}
+.plant-sync-side-trace .trace-line {
+  stroke-width: 1.5;
+  stroke-dasharray: 620;
+  stroke-dashoffset: 620;
+  animation: trace-power-up 2.2s ease-out infinite;
+}
+.plant-sync-side-trace .trace-1 {
+  stroke: #f59e0b;
+  animation-delay: 0s;
+}
+.plant-sync-side-trace .trace-2 {
+  stroke: #34d399;
+  animation-delay: 0.28s;
+}
+.plant-sync-side-trace .trace-3 {
+  stroke: #38bdf8;
+  animation-delay: 0.56s;
+}
+.plant-sync-side-trace .trace-node {
+  fill: #fbbf24;
+  animation: sun-corona 1.4s ease-in-out infinite;
+}
+.plant-sync-side-trace .node-2 {
+  fill: #34d399;
+  animation-delay: 0.35s;
+}
+.plant-sync-side-trace .node-3 {
+  fill: #38bdf8;
+  animation-delay: 0.7s;
+}
+@keyframes trace-power-up {
+  0% {
+    stroke-dashoffset: 620;
+    opacity: 0.15;
+  }
+  55% {
+    stroke-dashoffset: 0;
+    opacity: 0.95;
+  }
+  100% {
+    stroke-dashoffset: -120;
+    opacity: 0.2;
+  }
+}
+
+/* Centerpiece Sun, Electric Bolts, Solar Panel & Grid Link */
+.sun-corona-pulse {
+  animation: sun-corona 1.8s ease-in-out infinite;
+}
+@keyframes sun-corona {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+.electric-sunray {
+  stroke-dasharray: 120;
+  stroke-dashoffset: 120;
+  filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.9));
+  animation: bolt-strike 2.2s ease-in infinite;
+}
+@keyframes bolt-strike {
+  0% {
+    stroke-dashoffset: 120;
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  52% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  72% {
+    stroke-dashoffset: -120;
+    opacity: 0;
+  }
+  100% {
+    stroke-dashoffset: -120;
+    opacity: 0;
+  }
+}
+.impact-spark {
+  opacity: 0;
+  animation: spark-burst 2.2s ease-out infinite;
+}
+@keyframes spark-burst {
+  0%, 42% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  52% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  68%, 100% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+.solar-panel-frame {
+  animation: panel-frame-charge 2.5s ease-in-out infinite;
+}
+@keyframes panel-frame-charge {
+  0%, 100% {
+    filter: drop-shadow(0 0 10px rgba(245, 158, 11, 0.25));
+  }
+  50% {
+    filter: drop-shadow(0 0 22px rgba(245, 158, 11, 0.65)) drop-shadow(0 0 14px rgba(16, 185, 129, 0.4));
+  }
+}
+.panel-charge-sweep {
+  animation: cell-charge-wave 2.2s ease-in-out infinite;
+}
+@keyframes cell-charge-wave {
+  0% {
+    transform: translateX(0px);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateX(460px);
+    opacity: 0;
+  }
+}
+.grid-conduit-flow {
+  animation: conduit-march 0.9s linear infinite;
+}
+@keyframes conduit-march {
+  from {
+    stroke-dashoffset: 18;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.plant-sync-progress {
+  width: 0%;
+  background: linear-gradient(90deg, #f59e0b 0%, #fbbf24 48%, #10b981 100%);
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.75);
+  animation: sync-bar-fill 2.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes sync-bar-fill {
+  0% { width: 8%; }
+  45% { width: 62%; }
+  85% { width: 91%; }
+  100% { width: 100%; }
+}
+
+@media (max-width: 640px) {
+  .plant-sync-side-trace {
+    width: 60px;
+    opacity: 0.4;
+  }
+}

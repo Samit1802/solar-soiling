@@ -18,6 +18,7 @@ import { utility, profiles, project, hourly, fmt } from "./economics";
 import { OverviewBento, ForecastChartCard } from "./Charts";
 import { ForecastRoiCard, InvertersWashLogTab, PlantSettingsTab } from "./Operations";
 import { Login, SolarCleanLogo } from "./Login";
+import { PlantSyncOverlay } from "./PlantSyncOverlay";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "http://127.0.0.1:8000";
 const TOKEN_KEY = "solarclean_jwt";
@@ -687,9 +688,17 @@ export default function App() {
   const [systemProfile, setSystemProfile] = useState("utility");
   const [washBusy, setWashBusy] = useState(false);
   const [washBanner, setWashBanner] = useState(null);
+  const [syncShowcaseHold, setSyncShowcaseHold] = useState(false);
+  const syncTimerRef = useRef(null);
   const connectDialog = useRef(null);
   const washDialog = useRef(null);
   const profile = profiles[systemProfile];
+
+  useEffect(() => {
+    return () => {
+      if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     const handleUnauth = () => setToken(null);
@@ -709,6 +718,11 @@ export default function App() {
   );
 
   function handleSignOut() {
+    if (syncTimerRef.current) {
+      clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = null;
+    }
+    setSyncShowcaseHold(false);
     localStorage.removeItem(TOKEN_KEY);
     setToken(null);
     setSelectedSite(utility);
@@ -720,6 +734,12 @@ export default function App() {
     return (
       <Login
         onAuthenticated={(newToken) => {
+          if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+          setSyncShowcaseHold(true);
+          syncTimerRef.current = setTimeout(() => {
+            setSyncShowcaseHold(false);
+            syncTimerRef.current = null;
+          }, 2500);
           setToken(newToken);
           setSelectedSite(utility);
           setActiveTab("overview");
@@ -760,8 +780,11 @@ export default function App() {
     }
   }
 
+  const showPlantSyncOverlay = (!data && !error) || (syncShowcaseHold && !error);
+
   return (
     <div className="bento-app-shell">
+      {showPlantSyncOverlay && <PlantSyncOverlay />}
       <TopNav
         data={data}
         error={error}
@@ -831,11 +854,7 @@ export default function App() {
               window.scrollTo({ top: 0 });
             }}
           />
-        ) : (
-          <section role="status" className="bento-card p-6 text-sm text-slate-300">
-            Connecting to plant gateway…
-          </section>
-        )}
+        ) : null}
       </main>
 
       <dialog
