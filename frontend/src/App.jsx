@@ -18,7 +18,7 @@ import { utility, profiles, project, hourly, fmt } from "./economics";
 import { OverviewBento, ForecastChartCard } from "./Charts";
 import { ForecastRoiCard, InvertersWashLogTab, PlantSettingsTab } from "./Operations";
 import { Login, SolarCleanLogo } from "./Login";
-import { PlantSyncOverlay } from "./PlantSyncOverlay";
+import { SolarBootSequence } from "./SolarBootSequence";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "http://127.0.0.1:8000";
 const TOKEN_KEY = "solarclean_jwt";
@@ -830,7 +830,7 @@ export default function App() {
           syncTimerRef.current = setTimeout(() => {
             setSyncShowcaseHold(false);
             syncTimerRef.current = null;
-          }, 2500);
+          }, 11000);
           setToken(newToken);
           setSelectedSite(utility);
           setActiveTab("overview");
@@ -900,7 +900,25 @@ export default function App() {
 
   return (
     <div className="bento-app-shell">
-      {showPlantSyncOverlay && <PlantSyncOverlay />}
+      {showPlantSyncOverlay && (
+        <SolarBootSequence
+          waitingForData={!data && !error}
+          onComplete={() => {
+            if (syncTimerRef.current) {
+              clearTimeout(syncTimerRef.current);
+              syncTimerRef.current = null;
+            }
+            setSyncShowcaseHold(false);
+          }}
+          onSkip={() => {
+            if (syncTimerRef.current) {
+              clearTimeout(syncTimerRef.current);
+              syncTimerRef.current = null;
+            }
+            setSyncShowcaseHold(false);
+          }}
+        />
+      )}
       <TopNav
         data={data}
         error={error}
