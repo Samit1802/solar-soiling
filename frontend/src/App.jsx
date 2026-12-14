@@ -518,6 +518,7 @@ function ConnectPlantDialog({ dialogRef, onConnected }) {
 function Dashboard({
   data,
   activeTab,
+  setActiveTab,
   profile,
   systemProfile,
   setSystemProfile,
@@ -953,6 +954,7 @@ export default function App() {
             key={`${site}-${systemProfile}-${!!data.demo}`}
             data={data}
             activeTab={activeTab}
+            setActiveTab={setActiveTab}
             profile={profile}
             systemProfile={systemProfile}
             setSystemProfile={setSystemProfile}

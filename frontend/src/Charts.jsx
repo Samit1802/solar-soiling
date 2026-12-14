@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Area,
   Bar,
@@ -31,6 +31,69 @@ import { FlowBar } from "./FlowBar";
 
 const energyFmt = (kwh) =>
   kwh >= 1000 ? `${fmt(kwh / 1000, 2)} MWh` : `${fmt(kwh, 1)} kWh`;
+
+function FloatingTiltCard({ className = "", children }) {
+  const cardRef = useRef(null);
+  const [tilt, setTilt] = useState({ rx: 0, ry: 0, ty: 0, gx: 50, gy: 50, active: false });
+
+  function canTilt() {
+    if (typeof window === "undefined" || !window.matchMedia) return false;
+    return (
+      window.matchMedia("(hover: hover)").matches &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    );
+  }
+
+  function handleMouseMove(e) {
+    if (!canTilt() || !cardRef.current) return;
+    const rect = cardRef.current.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const px = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    const py = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
+    const ry = Number(((px - 0.5) * 10).toFixed(2));
+    const rx = Number(((0.5 - py) * 10).toFixed(2));
+    setTilt({
+      rx: Math.max(-5, Math.min(5, rx)),
+      ry: Math.max(-5, Math.min(5, ry)),
+      ty: -4,
+      gx: Math.round(px * 100),
+      gy: Math.round(py * 100),
+      active: true,
+    });
+  }
+
+  function handleMouseLeave() {
+    setTilt({ rx: 0, ry: 0, ty: 0, gx: 50, gy: 50, active: false });
+  }
+
+  return (
+    <div style={{ perspective: "1000px" }} className="h-full">
+      <div
+        ref={cardRef}
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleMouseLeave}
+        className={`relative overflow-hidden h-full ${className}`}
+        style={{
+          transform: `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) translateY(${tilt.ty}px)`,
+          transition: tilt.active
+            ? "transform 110ms ease-out"
+            : "transform 350ms cubic-bezier(0.22, 1, 0.36, 1)",
+          transformStyle: "preserve-3d",
+        }}
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 transition-opacity duration-300"
+          style={{
+            opacity: tilt.active ? 1 : 0,
+            background: `radial-gradient(240px circle at ${tilt.gx}% ${tilt.gy}%, rgba(242, 116, 87, 0.14), rgba(255, 255, 255, 0.08) 45%, transparent 72%)`,
+          }}
+        />
+        {children}
+      </div>
+    </div>
+  );
+}
 
 function RadialSoilingGauge({ pct, actionNeeded }) {
   const clamped = Math.min(35, Math.max(0, Number(pct) || 0));
@@ -260,7 +323,7 @@ export function OverviewBento({
                 since last array wash.
               </p>
 
-              <div className="flex flex-wrap items-center justify-center gap-3 mt-6">
+              <div className="relative z-20 flex flex-wrap items-center justify-center gap-3 mt-6">
                 <button
                   type="button"
                   className="overview-cta-primary"
@@ -313,8 +376,8 @@ export function OverviewBento({
         {/* BOTTOM 3 EQUAL-HEIGHT BENTO CARDS */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 px-5 sm:px-8 pt-2 pb-8 items-stretch">
           {/* Card 1: Clean-Sky Energy Flow + Quick Log kWh */}
-          <section
-            className={`h-full overview-fan-card p-5 flex flex-col justify-between gap-4 ${
+          <FloatingTiltCard
+            className={`overview-fan-card p-5 flex flex-col justify-between gap-4 ${
               animateEntrance ? "reveal-card-curtain reveal-delay-1" : ""
             }`}
           >
@@ -390,11 +453,11 @@ export function OverviewBento({
                 </div>
               )}
             </form>
-          </section>
+          </FloatingTiltCard>
 
           {/* Card 2: Array Soiling State + Ambient Dust */}
-          <section
-            className={`h-full overview-fan-card overview-fan-center p-5 flex flex-col justify-between gap-3 ${
+          <FloatingTiltCard
+            className={`overview-fan-card overview-fan-center p-5 flex flex-col justify-between gap-3 ${
               animateEntrance ? "reveal-card-curtain reveal-delay-2" : ""
             }`}
           >
@@ -432,11 +495,11 @@ export function OverviewBento({
                 <span className="text-white font-semibold">{fmt(dustNow, 0)} µg/m³</span>
               </div>
             </div>
-          </section>
+          </FloatingTiltCard>
 
           {/* Card 3: AI Wash Timeline + 14-Day Strip */}
-          <aside
-            className={`h-full overview-fan-card p-5 flex flex-col justify-between gap-4 ${
+          <FloatingTiltCard
+            className={`overview-fan-card p-5 flex flex-col justify-between gap-4 ${
               animateEntrance ? "reveal-card-curtain reveal-delay-3" : ""
             }`}
           >
@@ -531,7 +594,7 @@ export function OverviewBento({
                 </div>
               )}
             </div>
-          </aside>
+          </FloatingTiltCard>
         </div>
 
         {/* BOTTOM 5-COLUMN TIDEWELL-STYLE TELEMETRY STRIP */}
