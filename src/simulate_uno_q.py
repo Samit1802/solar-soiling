@@ -611,6 +611,26 @@ def print_rpc_frame_console(pkt: RpcWirePacket, ingest_resp: dict[str, Any] | No
         )
 
 
+def authenticate_session(session: requests.Session, ingest_url: str) -> None:
+    """Acquires a Bearer JWT for protected /ingest and DELETE /telemetry endpoints."""
+    try:
+        from dotenv import load_dotenv
+        load_dotenv(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env"))
+    except Exception:
+        pass
+    email = os.getenv("ADMIN_EMAIL", "admin@solarclean.ai")
+    password = os.getenv("ADMIN_PASSWORD", "SolarClean@2026")
+    base_url = ingest_url.rsplit("/ingest", 1)[0]
+    try:
+        resp = session.post(f"{base_url}/api/auth/login", json={"email": email, "password": password}, timeout=10)
+        if resp.status_code == 200:
+            token = resp.json().get("access_token")
+            if token:
+                session.headers["Authorization"] = f"Bearer {token}"
+    except requests.RequestException:
+        pass
+
+
 def clear_existing_site_rows(session: requests.Session, ingest_url: str) -> None:
     """
     Clears all existing telemetry rows for utility_3mw_plant_01 prior to backfill
@@ -663,6 +683,7 @@ def run_backfill_since_wash(ingest_url: str) -> None:
     session = requests.Session()
     if "127.0.0.1" in ingest_url or "localhost" in ingest_url:
         session.trust_env = False
+    authenticate_session(session, ingest_url)
 
     clear_existing_site_rows(session, ingest_url)
     print(f"Generating {len(timestamps):,} packets via pvlib + HIL sensor models (including field anomalies)...")
@@ -721,6 +742,7 @@ def run_live_stream(ingest_url: str, interval_sec: float = 10.0, max_packets: in
     session = requests.Session()
     if "127.0.0.1" in ingest_url or "localhost" in ingest_url:
         session.trust_env = False
+    authenticate_session(session, ingest_url)
 
     count = 0
     try:
