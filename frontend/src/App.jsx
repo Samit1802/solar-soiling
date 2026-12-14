@@ -45,15 +45,18 @@ function clearAuthToken() {
   window.dispatchEvent(new Event("solarclean:unauthorized"));
 }
 
-async function request(path, body) {
+async function request(path, body, method) {
   const token = localStorage.getItem(TOKEN_KEY);
   const headers = {};
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body) headers["Content-Type"] = "application/json";
 
+  const httpMethod = method || (body ? "POST" : "GET");
   const res = await fetch(
     API_BASE + path,
-    body ? { method: "POST", headers, body: JSON.stringify(body) } : { headers },
+    body
+      ? { method: httpMethod, headers, body: JSON.stringify(body) }
+      : { method: httpMethod, headers },
   );
   if (res.status === 401) {
     clearAuthToken();
@@ -655,6 +658,12 @@ function Dashboard({
           demo={demo}
           status={status}
           manualLogs={manualLogs}
+          onDeleteWash={async (washId) => {
+            if (demo) return;
+            await request(`/api/washes/${washId}`, undefined, "DELETE");
+            setWashBanner("Wash record deleted — telemetry refreshed.");
+            void refresh();
+          }}
         />
       )}
 
@@ -689,8 +698,11 @@ export default function App() {
   const [systemProfile, setSystemProfile] = useState("utility");
   const [washBusy, setWashBusy] = useState(false);
   const [washBanner, setWashBanner] = useState(null);
+  const [undoWash, setUndoWash] = useState(null);
+  const [undoBusy, setUndoBusy] = useState(false);
   const [syncShowcaseHold, setSyncShowcaseHold] = useState(false);
   const syncTimerRef = useRef(null);
+  const undoTimerRef = useRef(null);
   const connectDialog = useRef(null);
   const washDialog = useRef(null);
   const profile = profiles[systemProfile];
@@ -698,6 +710,7 @@ export default function App() {
   useEffect(() => {
     return () => {
       if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+      if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
     };
   }, []);
 
@@ -771,6 +784,14 @@ export default function App() {
       setWashBanner(
         `Wash logged (${res.cleaned_at}) — soiling reset to 0.0% and baseline PR auto-recalibration armed.`,
       );
+      if (res.wash_id) {
+        if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+        setUndoWash({ washId: res.wash_id, site, cleanedAt: res.cleaned_at });
+        undoTimerRef.current = setTimeout(() => {
+          setUndoWash(null);
+          undoTimerRef.current = null;
+        }, 10000);
+      }
       washDialog.current?.close();
       void mutate();
     } catch {
@@ -778,6 +799,25 @@ export default function App() {
       washDialog.current?.close();
     } finally {
       setWashBusy(false);
+    }
+  }
+
+  async function handleUndoWash() {
+    if (!undoWash?.washId || undoBusy) return;
+    setUndoBusy(true);
+    try {
+      await request(`/api/washes/${undoWash.washId}`, undefined, "DELETE");
+      if (undoTimerRef.current) {
+        clearTimeout(undoTimerRef.current);
+        undoTimerRef.current = null;
+      }
+      setUndoWash(null);
+      setWashBanner("Wash undone — previous soiling cycle restored.");
+      void mutate();
+    } catch {
+      setWashBanner("Unable to undo wash right now.");
+    } finally {
+      setUndoBusy(false);
     }
   }
 
@@ -879,18 +919,55 @@ export default function App() {
             <X />
           </button>
         </div>
-        <p className="text-sm text-slate-300 mb-4">
-          Reset days since wash to <b>0</b> and soiling loss to <b>0.0%</b> for <b>{site}</b>? Baseline PR will auto-recalibrate on the next clean daytime reading.
+        <p className="text-sm text-slate-300 mb-5">
+          Confirm array wash completed today? This will reset the current soiling loss cycle for <b>{site}</b>.
         </p>
-        <button
-          type="button"
-          className="tab-btn-primary w-full justify-center"
-          disabled={washBusy}
-          onClick={confirmLogWash}
-        >
-          {washBusy ? "Recording Wash…" : "Confirm Wash Completed"}
-        </button>
+        <div className="flex items-center justify-end gap-3">
+          <button
+            type="button"
+            className="bento-top-btn"
+            disabled={washBusy}
+            onClick={() => washDialog.current?.close()}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="tab-btn-primary"
+            disabled={washBusy}
+            onClick={confirmLogWash}
+          >
+            {washBusy ? "Recording Wash…" : "Confirm Wash"}
+          </button>
+        </div>
       </dialog>
+
+      {undoWash && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-3 rounded-2xl bg-[#1E2738]/95 border border-white/15 shadow-2xl backdrop-blur-md text-sm text-white"
+        >
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>Wash logged ({undoWash.cleanedAt})</span>
+          <button
+            type="button"
+            className="px-3 py-1 rounded-full bg-[#F27457] hover:bg-[#E06346] text-white font-bold text-xs border-0"
+            disabled={undoBusy}
+            onClick={handleUndoWash}
+          >
+            {undoBusy ? "Undoing…" : "Undo"}
+          </button>
+          <button
+            type="button"
+            aria-label="Dismiss undo notification"
+            className="border-0 bg-transparent p-1 text-slate-400 hover:text-white"
+            onClick={() => setUndoWash(null)}
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       <MobileBottomNav activeTab={activeTab} onSelectTab={setActiveTab} />
     </div>

@@ -12,6 +12,7 @@ import {
   Cpu,
   Plus,
   SlidersHorizontal,
+  Trash2,
 } from "lucide-react";
 import { fmt, money, day, auditRows, exportAudit, profiles } from "./economics";
 
@@ -214,7 +215,9 @@ export function ForecastRoiCard({
   );
 }
 
-export function InvertersWashLogTab({ history, site, demo, status, manualLogs }) {
+export function InvertersWashLogTab({ history, site, demo, status, manualLogs, onDeleteWash }) {
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const rows = history ? auditRows(history) : [];
   const fleetAvg = Number(status?.current_soiling_pct || 0);
   const inverters = INVERTER_OFFSETS.map((inv) => {
@@ -347,6 +350,7 @@ export function InvertersWashLogTab({ history, site, demo, status, manualLogs })
                   <th>Soiling Reset</th>
                   <th>Daily Revenue Loss</th>
                   <th>Notes</th>
+                  {!demo && onDeleteWash && <th className="text-right">Action</th>}
                 </tr>
               </thead>
               <tbody>
@@ -356,6 +360,48 @@ export function InvertersWashLogTab({ history, site, demo, status, manualLogs })
                     <td className="green font-semibold">{r.reset}%</td>
                     <td>{money(r.loss, 2)}</td>
                     <td>{r.notes}</td>
+                    {!demo && onDeleteWash && (
+                      <td className="text-right">
+                        {confirmDeleteId === r.id ? (
+                          <span className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              className="px-2 py-0.5 rounded bg-[#F27457] text-white text-xs font-semibold border-0"
+                              disabled={deleteBusy}
+                              onClick={async () => {
+                                setDeleteBusy(true);
+                                try {
+                                  await onDeleteWash(r.id);
+                                  setConfirmDeleteId(null);
+                                } finally {
+                                  setDeleteBusy(false);
+                                }
+                              }}
+                            >
+                              {deleteBusy ? "…" : "Delete"}
+                            </button>
+                            <button
+                              type="button"
+                              className="px-2 py-0.5 rounded bg-white/10 text-slate-200 text-xs border-0"
+                              disabled={deleteBusy}
+                              onClick={() => setConfirmDeleteId(null)}
+                            >
+                              Cancel
+                            </button>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            aria-label={`Delete wash event ${r.cleaned_at}`}
+                            title="Delete wash event"
+                            className="p-1.5 rounded-lg bg-transparent border-0 text-slate-400 hover:text-[#F27457] hover:bg-white/5"
+                            onClick={() => setConfirmDeleteId(r.id)}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

@@ -1752,10 +1752,11 @@ def _record_plant_wash(plant_id: str, cleaned_at: Optional[str] = None, notes: O
     wash_ts = cleaned_at or (latest["timestamp"] if latest else now_iso)
     wash_notes = notes or "Manual O&M wash completed"
 
-    conn.execute(
+    cur = conn.execute(
         "INSERT INTO cleaning_events (site_id, cleaned_at, notes) VALUES (?, ?, ?)",
         (plant_id, wash_ts, wash_notes),
     )
+    wash_id = cur.lastrowid
     if latest:
         conn.execute(
             "UPDATE telemetry SET estimated_soiling_loss = 0.0 WHERE id = ?",
@@ -1779,6 +1780,7 @@ def _record_plant_wash(plant_id: str, cleaned_at: Optional[str] = None, notes: O
 
     return {
         "status": "cleaned_logged",
+        "wash_id": wash_id,
         "plant_id": plant_id,
         "site_id": plant_id,
         "cleaned_at": wash_ts,
@@ -2094,6 +2096,93 @@ def log_plant_wash(plant_id: str, req: Optional[WashRequest] = None, current_use
         cleaned_at=req.cleaned_at if req else None,
         notes=req.notes if req else "Manual O&M wash completed",
     )
+
+
+@app.delete("/api/washes/{wash_id}")
+def delete_wash_event(wash_id: int, current_user: dict = Depends(get_current_user)):
+    """
+    Deletes a wash event from cleaning_events, restores the previous last_wash_at
+    and days_since_last_wash, and reverts any zeroed soiling loss on the latest
+    telemetry row.
+    """
+    conn = get_db_conn()
+    row = conn.execute(
+        "SELECT id, site_id, cleaned_at FROM cleaning_events WHERE id = ?",
+        (wash_id,),
+    ).fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(status_code=404, detail=f"Wash event {wash_id} not found.")
+
+    plant_id = row["site_id"]
+    conn.close()
+    _require_plant_access(plant_id, current_user["id"])
+
+    conn = get_db_conn()
+    conn.execute("DELETE FROM cleaning_events WHERE id = ?", (wash_id,))
+
+    prev_wash = conn.execute(
+        "SELECT cleaned_at FROM cleaning_events WHERE site_id = ? ORDER BY cleaned_at DESC LIMIT 1",
+        (plant_id,),
+    ).fetchone()
+    latest_tel = conn.execute(
+        "SELECT id, timestamp, estimated_soiling_loss FROM telemetry WHERE site_id = ? ORDER BY timestamp DESC LIMIT 1",
+        (plant_id,),
+    ).fetchone()
+    prev_valid = conn.execute(
+        """
+        SELECT estimated_soiling_loss FROM telemetry
+        WHERE site_id = ? AND quality_flag = 'VALID' AND estimated_soiling_loss > 0
+        ORDER BY timestamp DESC LIMIT 1
+        """,
+        (plant_id,),
+    ).fetchone()
+
+    restored_soiling = round(float(prev_valid["estimated_soiling_loss"]), 2) if prev_valid else 0.0
+    if latest_tel and float(latest_tel["estimated_soiling_loss"] or 0.0) == 0.0 and restored_soiling > 0.0:
+        conn.execute(
+            "UPDATE telemetry SET estimated_soiling_loss = ? WHERE id = ?",
+            (restored_soiling, latest_tel["id"]),
+        )
+
+    restored_days = 0
+    if prev_wash:
+        ref_ts = latest_tel["timestamp"] if latest_tel else datetime.now().isoformat(timespec="seconds")
+        try:
+            ref_dt = datetime.fromisoformat(ref_ts[:19])
+            prev_dt = datetime.fromisoformat(prev_wash["cleaned_at"][:19])
+            restored_days = max(0, (ref_dt.date() - prev_dt.date()).days)
+        except ValueError:
+            restored_days = 0
+
+    conn.execute(
+        """
+        UPDATE plants
+        SET last_wash_at = ?,
+            days_since_last_wash = ?,
+            current_soiling_loss_pct = ?,
+            recalibrate_on_next_clean = 0,
+            updated_at = ?
+        WHERE plant_id = ?
+        """,
+        (
+            prev_wash["cleaned_at"] if prev_wash else None,
+            restored_days,
+            restored_soiling,
+            datetime.now().isoformat(timespec="seconds"),
+            plant_id,
+        ),
+    )
+    conn.commit()
+    conn.close()
+
+    return {
+        "status": "deleted",
+        "wash_id": wash_id,
+        "plant_id": plant_id,
+        "restored_soiling_pct": restored_soiling,
+        "days_since_last_wash": restored_days,
+    }
 
 
 @app.post("/api/plants/{plant_id}/manual-kwh")
