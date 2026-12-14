@@ -108,7 +108,7 @@ export function ForecastRoiCard({
   }
 
   return (
-    <section className="tab-card p-6 space-y-5">
+    <section className="bento-card p-6 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-white flex items-center gap-2.5 m-0">
@@ -225,7 +225,7 @@ export function InvertersWashLogTab({ history, site, demo, status, manualLogs })
   return (
     <div className="space-y-6">
       {/* Inverter-Level Drift (6 Units) */}
-      <section className="tab-card p-6 space-y-5">
+      <section className="bento-card p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold text-white flex items-center gap-2.5 m-0">
@@ -279,7 +279,7 @@ export function InvertersWashLogTab({ history, site, demo, status, manualLogs })
 
       {/* Manual kWh Entries (Logged this session) */}
       {manualLogs.length > 0 && (
-        <section className="tab-card p-6 space-y-4">
+        <section className="bento-card p-6 space-y-4">
           <h2 className="text-lg font-bold text-white m-0">
             Recent Manual kWh Entries
           </h2>
@@ -309,7 +309,7 @@ export function InvertersWashLogTab({ history, site, demo, status, manualLogs })
       )}
 
       {/* Cleaning & Wash History */}
-      <section className="tab-card p-6 space-y-4">
+      <section className="bento-card p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold text-white flex items-center gap-2.5 m-0">
@@ -417,7 +417,7 @@ export function PlantSettingsTab({
 
   return (
     <div className="space-y-6">
-      <section className="tab-card p-6 space-y-6">
+      <section className="bento-card p-6 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold text-white flex items-center gap-2.5 m-0">
@@ -430,7 +430,7 @@ export function PlantSettingsTab({
           </div>
           <button type="button" className="tab-btn-primary" onClick={onOpenConnect}>
             <Plus className="w-4 h-4" />
-            + Connect Plant
+            Connect Plant
           </button>
         </div>
 
@@ -554,7 +554,7 @@ export function PlantSettingsTab({
 
       {/* Fleet Site Switcher */}
       {fleet?.sites?.length > 0 && (
-        <section className="tab-card p-6 space-y-4">
+        <section className="bento-card p-6 space-y-4">
           <h2 className="text-lg font-bold text-white flex items-center gap-2.5 m-0">
             <Layers className="w-5 h-5 text-sky-400" />
             Connected Fleet Sites ({fleet.total_sites})

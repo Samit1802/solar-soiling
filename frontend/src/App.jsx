@@ -5,18 +5,17 @@ import {
   TrendingUp,
   Cpu,
   Settings,
-  ChevronDown,
   AlertTriangle,
   Plus,
   LogOut,
   X,
   PlugZap,
   CheckCircle2,
-  Sparkles,
   Droplets,
+  RefreshCw,
 } from "lucide-react";
 import { utility, profiles, project, hourly, fmt } from "./economics";
-import { OverviewHero, ForecastChartCard } from "./Charts";
+import { OverviewBento, ForecastChartCard } from "./Charts";
 import { ForecastRoiCard, InvertersWashLogTab, PlantSettingsTab } from "./Operations";
 import { Login, SolarCleanLogo } from "./Login";
 
@@ -132,6 +131,9 @@ function TopNav({
   onSelectTab,
   selectedSite,
   onSelectSite,
+  onSync,
+  busy,
+  onQuickWash,
   onSignOut,
   error,
 }) {
@@ -141,53 +143,51 @@ function TopNav({
           id: p.plant_id,
           label:
             p.plant_id === utility
-              ? "Jodhpur 3 MW - Array 01"
+              ? "Jodhpur 3 MW Utility Plant"
               : p.site_name || p.plant_id,
         }))
       : (data?.fleet?.sites ?? []).map((s) => ({
           id: s.site_id,
-          label: s.site_id === utility ? "Jodhpur 3 MW - Array 01" : s.site_id,
+          label: s.site_id === utility ? "Jodhpur 3 MW Utility Plant" : s.site_id,
         }));
 
   return (
-    <header className="tab-topbar">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
-        {/* Left: Logo + Plant Selector */}
-        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-          <div className="flex items-center gap-2.5 shrink-0">
+    <header className="bento-topbar">
+      <div className="max-w-7xl mx-auto px-4 py-2.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2">
+        {/* Left: Golden Sun Badge + SolarClean AI + Live Pill + Compact Plant Selector */}
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2 shrink-0">
             <SolarCleanLogo />
-            <span className="text-base sm:text-lg font-bold tracking-tight text-white">
+            <span className="text-base font-bold tracking-tight text-white whitespace-nowrap">
               SolarClean <b className="text-amber-400">AI</b>
             </span>
           </div>
 
+          <span className={"bento-live-pill " + (error || data?.demo ? "gold" : "green")}>
+            <i />
+            {error ? "Offline" : data?.demo ? "Demo telemetry" : "Live telemetry"}
+          </span>
+
           {plantOptions.length > 0 && (
-            <div className="tab-plant-pill flex items-center gap-2 min-w-0">
-              <span className={"tab-dot " + (error ? "off" : "on")} aria-hidden="true" />
-              <label className="relative inline-flex items-center min-w-0">
-                <select
-                  aria-label="Select plant"
-                  className="tab-plant-select"
-                  value={data?.site ?? selectedSite}
-                  onChange={(e) => onSelectSite(e.target.value)}
-                >
-                  {plantOptions.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="w-4 h-4 text-slate-400 pointer-events-none shrink-0" />
-              </label>
-              <span className="hidden lg:inline text-sm font-medium text-emerald-400 shrink-0">
-                {error ? "Offline" : "Online"}
-              </span>
-            </div>
+            <label className="bento-plant-select-wrap">
+              <select
+                aria-label="Select plant"
+                className="bento-plant-select"
+                value={data?.site ?? selectedSite}
+                onChange={(e) => onSelectSite(e.target.value)}
+              >
+                {plantOptions.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </label>
           )}
         </div>
 
-        {/* Center: Desktop 4-Tab Nav */}
-        <nav className="hidden md:flex items-center gap-1.5" aria-label="Dashboard sections">
+        {/* Center: 4 Navigation Tabs */}
+        <nav className="hidden md:flex items-center gap-1" aria-label="Dashboard sections">
           {TABS.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -196,7 +196,7 @@ function TopNav({
                 key={tab.id}
                 type="button"
                 aria-current={active ? "page" : undefined}
-                className={"tab-nav-btn " + (active ? "active" : "")}
+                className={"bento-nav-tab " + (active ? "active" : "")}
                 onClick={() => onSelectTab(tab.id)}
               >
                 <Icon className="w-4 h-4" />
@@ -206,16 +206,40 @@ function TopNav({
           })}
         </nav>
 
-        {/* Right: Sign Out */}
-        <button
-          type="button"
-          className="tab-signout-btn shrink-0"
-          onClick={onSignOut}
-          aria-label="Sign Out"
-        >
-          <LogOut className="w-4 h-4" />
-          <span className="hidden sm:inline">Sign Out</span>
-        </button>
+        {/* Right: Compact Sync + Quick Log Wash + Sign Out */}
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            className="bento-top-btn"
+            aria-label="Sync telemetry"
+            onClick={onSync}
+            disabled={busy}
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${busy ? "animate-spin" : ""}`} />
+            <span className="hidden sm:inline">Sync</span>
+          </button>
+
+          {data && !data.empty && (
+            <button
+              type="button"
+              className="bento-top-wash-btn"
+              onClick={onQuickWash}
+            >
+              <Droplets className="w-3.5 h-3.5" />
+              <span>+ Log Wash</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            className="bento-top-btn"
+            onClick={onSignOut}
+            aria-label="Sign Out"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Sign Out</span>
+          </button>
+        </div>
       </div>
     </header>
   );
@@ -499,7 +523,6 @@ function ConnectPlantDialog({ dialogRef, onConnected }) {
 function Dashboard({
   data,
   activeTab,
-  setActiveTab,
   profile,
   systemProfile,
   setSystemProfile,
@@ -507,15 +530,17 @@ function Dashboard({
   refresh,
   busy,
   onOpenConnect,
+  washDialogRef,
+  actionBusy,
+  washBanner,
+  setWashBanner,
 }) {
   const { site, plants, status, history, rec, fleet, forecast, demo } = data;
   const [draft, setDraft] = useState({});
   const [kwhInput, setKwhInput] = useState("");
   const [kwhNote, setKwhNote] = useState(null);
   const [manualLogs, setManualLogs] = useState([]);
-  const [actionBusy, setActionBusy] = useState(false);
-  const [washBanner, setWashBanner] = useState(null);
-  const washDialog = useRef(null);
+  const [kwhBusy, setKwhBusy] = useState(false);
 
   const cost = Number(draft.cost ?? profile.cost);
   const tariff = Number(draft.tariff ?? 6.5);
@@ -535,7 +560,7 @@ function Dashboard({
     e.preventDefault();
     const val = Number(kwhInput);
     if (!Number.isFinite(val) || val < 0 || demo) return;
-    setActionBusy(true);
+    setKwhBusy(true);
     setKwhNote(null);
     try {
       const res = await request(`/api/plants/${encodeURIComponent(site)}/manual-kwh`, {
@@ -544,7 +569,7 @@ function Dashboard({
       });
       setKwhNote({
         ok: true,
-        text: `${fmt(val)} kWh logged → ${fmt(res.soiling_loss_pct, 2)}% loss`,
+        text: `${fmt(val)} kWh → ${fmt(res.soiling_loss_pct, 2)}% loss`,
       });
       setManualLogs((prev) => [
         {
@@ -558,121 +583,48 @@ function Dashboard({
       setKwhInput("");
       void refresh();
     } catch {
-      setKwhNote({ ok: false, text: "Failed to log today's kWh. Check FastAPI." });
+      setKwhNote({ ok: false, text: "Failed to log today's kWh." });
     } finally {
-      setActionBusy(false);
-    }
-  }
-
-  async function confirmLogWash() {
-    if (demo) {
-      washDialog.current?.close();
-      return;
-    }
-    setActionBusy(true);
-    try {
-      const res = await request(`/api/plants/${encodeURIComponent(site)}/wash`, {
-        notes: "Manual water rinse via SolarClean AI",
-      });
-      setWashBanner(
-        `Wash logged (${res.cleaned_at}) — soiling reset to 0.0% and baseline PR auto-recalibration armed.`,
-      );
-      washDialog.current?.close();
-      void refresh();
-    } catch {
-      setWashBanner("Unable to log wash right now.");
-      washDialog.current?.close();
-    } finally {
-      setActionBusy(false);
+      setKwhBusy(false);
     }
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {washBanner && (
+        <div
+          role="status"
+          className="px-4 py-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-sm text-emerald-300 flex justify-between items-center gap-3"
+        >
+          <span>{washBanner}</span>
+          <button
+            type="button"
+            aria-label="Dismiss wash notice"
+            className="border-0 bg-transparent p-1 text-emerald-300"
+            onClick={() => setWashBanner(null)}
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {activeTab === "overview" && (
-        <>
-          {/* Overview Top Action Strip (2 Clear Controls) */}
-          <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <button
-              type="button"
-              className="tab-btn-primary"
-              disabled={busy || actionBusy}
-              onClick={() => washDialog.current?.showModal()}
-            >
-              <Sparkles className="w-5 h-5" />
-              <span>+ LOG WASH COMPLETED</span>
-            </button>
-
-            <form
-              onSubmit={submitManualKwh}
-              className="tab-card p-3.5 sm:px-4 sm:py-3 flex flex-col sm:flex-row sm:items-center gap-3"
-            >
-              <span className="text-sm font-semibold text-slate-200 whitespace-nowrap">
-                Quick Log Today&apos;s kWh
-              </span>
-              <div className="flex items-center gap-2">
-                <input
-                  type="number"
-                  min="0"
-                  step="any"
-                  placeholder="Enter kWh"
-                  aria-label="Quick Log Today's kWh"
-                  className="tab-kwh-input"
-                  value={kwhInput}
-                  onChange={(e) => setKwhInput(e.target.value)}
-                />
-                <button
-                  type="submit"
-                  className="tab-btn-save"
-                  disabled={busy || actionBusy || kwhInput === "" || Number(kwhInput) < 0}
-                >
-                  Save
-                </button>
-              </div>
-            </form>
-          </section>
-
-          {kwhNote && (
-            <div
-              role="status"
-              className={`px-4 py-3 rounded-xl border text-sm font-medium ${
-                kwhNote.ok
-                  ? "bg-emerald-500/15 border-emerald-500/35 text-emerald-300"
-                  : "bg-rose-500/15 border-rose-500/35 text-rose-300"
-              }`}
-            >
-              {kwhNote.text}
-            </div>
-          )}
-
-          {washBanner && (
-            <div
-              role="status"
-              className="px-4 py-3 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-sm text-emerald-300 flex justify-between items-center gap-3"
-            >
-              <span>{washBanner}</span>
-              <button
-                type="button"
-                aria-label="Dismiss wash notice"
-                className="border-0 bg-transparent p-1 text-emerald-300"
-                onClick={() => setWashBanner(null)}
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          )}
-
-          <OverviewHero
-            status={status}
-            hours={hours}
-            daily={daily}
-            plan={plan}
-            cost={valid ? cost : profile.cost}
-            rec={rec}
-            history={history}
-            onGoForecast={() => setActiveTab("forecast")}
-          />
-        </>
+        <OverviewBento
+          site={site}
+          profile={profile}
+          status={status}
+          forecast={forecast}
+          plan={plan}
+          cost={valid ? cost : profile.cost}
+          tariff={valid ? tariff : 6.5}
+          kwhInput={kwhInput}
+          setKwhInput={setKwhInput}
+          onSubmitKwh={submitManualKwh}
+          kwhNote={kwhNote}
+          actionBusy={actionBusy || kwhBusy}
+          busy={busy}
+          onOpenWashModal={() => washDialogRef.current?.showModal()}
+        />
       )}
 
       {activeTab === "forecast" && (
@@ -733,40 +685,6 @@ function Dashboard({
           onOpenConnect={onOpenConnect}
         />
       )}
-
-      <dialog
-        ref={washDialog}
-        aria-labelledby="wash-confirm-title"
-        onCancel={(e) => {
-          if (actionBusy) e.preventDefault();
-        }}
-      >
-        <div className="flex justify-between gap-3 mb-3">
-          <h2 id="wash-confirm-title" className="text-base font-bold flex items-center gap-2 text-white">
-            <Droplets className="w-5 h-5 text-amber-400" />
-            Log Wash Completed?
-          </h2>
-          <button
-            type="button"
-            disabled={actionBusy}
-            aria-label="Close wash confirmation"
-            onClick={() => washDialog.current?.close()}
-          >
-            <X />
-          </button>
-        </div>
-        <p className="text-sm text-slate-300 mb-4">
-          Reset days since wash to <b>0</b> and soiling loss to <b>0.0%</b> for <b>{site}</b>? Baseline PR will auto-recalibrate on the next clean daytime reading.
-        </p>
-        <button
-          type="button"
-          className="tab-btn-primary w-full justify-center"
-          disabled={actionBusy}
-          onClick={confirmLogWash}
-        >
-          {actionBusy ? "Recording Wash…" : "Confirm Wash Completed"}
-        </button>
-      </dialog>
     </div>
   );
 }
@@ -776,7 +694,10 @@ export default function App() {
   const [activeTab, setActiveTab] = useState("overview");
   const [selectedSite, setSelectedSite] = useState(utility);
   const [systemProfile, setSystemProfile] = useState("utility");
+  const [washBusy, setWashBusy] = useState(false);
+  const [washBanner, setWashBanner] = useState(null);
   const connectDialog = useRef(null);
+  const washDialog = useRef(null);
   const profile = profiles[systemProfile];
 
   useEffect(() => {
@@ -825,8 +746,31 @@ export default function App() {
     if (profKey) setSystemProfile(profKey);
   }
 
+  async function confirmLogWash() {
+    if (data?.demo) {
+      washDialog.current?.close();
+      return;
+    }
+    setWashBusy(true);
+    try {
+      const res = await request(`/api/plants/${encodeURIComponent(site)}/wash`, {
+        notes: "Manual water rinse via SolarClean AI",
+      });
+      setWashBanner(
+        `Wash logged (${res.cleaned_at}) — soiling reset to 0.0% and baseline PR auto-recalibration armed.`,
+      );
+      washDialog.current?.close();
+      void mutate();
+    } catch {
+      setWashBanner("Unable to log wash right now.");
+      washDialog.current?.close();
+    } finally {
+      setWashBusy(false);
+    }
+  }
+
   return (
-    <div className="tab-app-shell">
+    <div className="bento-app-shell">
       <TopNav
         data={data}
         error={error}
@@ -834,10 +778,13 @@ export default function App() {
         onSelectTab={setActiveTab}
         selectedSite={selectedSite}
         onSelectSite={handleSelectPlant}
+        onSync={() => mutate()}
+        busy={isValidating}
+        onQuickWash={() => washDialog.current?.showModal()}
         onSignOut={handleSignOut}
       />
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 pb-24 md:pb-12">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-24 md:pb-8">
         <ConnectPlantDialog
           dialogRef={connectDialog}
           onConnected={(newPlantId, profKey) => {
@@ -849,7 +796,7 @@ export default function App() {
         />
 
         {error && !(error instanceof UnauthorizedError) ? (
-          <section role="alert" className="tab-card p-6 flex flex-wrap items-center gap-3 text-sm">
+          <section role="alert" className="bento-card p-6 flex flex-wrap items-center gap-3 text-sm">
             <AlertTriangle className="text-amber-400" />
             <span>Telemetry unavailable. Check FastAPI and retry.</span>
             <button type="button" onClick={() => mutate()}>
@@ -857,7 +804,7 @@ export default function App() {
             </button>
           </section>
         ) : data?.empty ? (
-          <section className="tab-card p-6 flex flex-wrap items-center justify-between gap-4">
+          <section className="bento-card p-6 flex flex-wrap items-center justify-between gap-4">
             <div>
               <strong className="text-base text-white">Welcome to SolarClean AI</strong>
               <p className="m-0 mt-1 text-sm text-slate-400">
@@ -870,7 +817,7 @@ export default function App() {
               onClick={() => connectDialog.current?.showModal()}
             >
               <Plus className="w-4 h-4" />
-              + Connect Plant
+              Connect Plant
             </button>
           </section>
         ) : data ? (
@@ -878,13 +825,16 @@ export default function App() {
             key={`${site}-${systemProfile}-${!!data.demo}`}
             data={data}
             activeTab={activeTab}
-            setActiveTab={setActiveTab}
             profile={profile}
             systemProfile={systemProfile}
             setSystemProfile={setSystemProfile}
             refresh={mutate}
             busy={isValidating}
             onOpenConnect={() => connectDialog.current?.showModal()}
+            washDialogRef={washDialog}
+            actionBusy={washBusy}
+            washBanner={washBanner}
+            setWashBanner={setWashBanner}
             choose={(s) => {
               handleSelectPlant(s);
               setActiveTab("overview");
@@ -892,11 +842,45 @@ export default function App() {
             }}
           />
         ) : (
-          <section role="status" className="tab-card p-6 text-sm text-slate-300">
+          <section role="status" className="bento-card p-6 text-sm text-slate-300">
             Connecting to plant gateway…
           </section>
         )}
       </main>
+
+      <dialog
+        ref={washDialog}
+        aria-labelledby="wash-confirm-title"
+        onCancel={(e) => {
+          if (washBusy) e.preventDefault();
+        }}
+      >
+        <div className="flex justify-between gap-3 mb-3">
+          <h2 id="wash-confirm-title" className="text-base font-bold flex items-center gap-2 text-white">
+            <Droplets className="w-5 h-5 text-amber-400" />
+            Log Wash Completed?
+          </h2>
+          <button
+            type="button"
+            disabled={washBusy}
+            aria-label="Close wash confirmation"
+            onClick={() => washDialog.current?.close()}
+          >
+            <X />
+          </button>
+        </div>
+        <p className="text-sm text-slate-300 mb-4">
+          Reset days since wash to <b>0</b> and soiling loss to <b>0.0%</b> for <b>{site}</b>? Baseline PR will auto-recalibrate on the next clean daytime reading.
+        </p>
+        <button
+          type="button"
+          className="tab-btn-primary w-full justify-center"
+          disabled={washBusy}
+          onClick={confirmLogWash}
+        >
+          {washBusy ? "Recording Wash…" : "Confirm Wash Completed"}
+        </button>
+      </dialog>
 
       <MobileBottomNav activeTab={activeTab} onSelectTab={setActiveTab} />
     </div>
