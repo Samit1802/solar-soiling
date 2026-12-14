@@ -1,6 +1,5 @@
 import { useState } from "react";
 import {
-  AreaChart,
   Area,
   Bar,
   Line,
@@ -13,33 +12,37 @@ import {
   ReferenceLine,
 } from "recharts";
 import {
-  Zap,
-  IndianRupee,
   SunDim,
-  Clock,
+  IndianRupee,
+  TrendingUp,
   CalendarCheck,
+  ArrowRight,
   Activity,
 } from "lucide-react";
 import { day, fmt, money } from "./economics";
 
-const energy = (n) =>
-  n >= 1000 ? `${fmt(n / 1000, 2)} MWh` : `${fmt(n, 2)} kWh`;
-
 const powerFmt = (kw) =>
   kw >= 1000 ? `${fmt(kw / 1000, 2)} MW` : `${fmt(kw, 1)} kW`;
 
-function Fade({ id, color, topOpacity = 0.34 }) {
-  return (
-    <defs>
-      <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stopColor={color} stopOpacity={topOpacity} />
-        <stop offset="100%" stopColor={color} stopOpacity={0.01} />
-      </linearGradient>
-    </defs>
-  );
+const energyFmt = (kwh) =>
+  kwh >= 1000 ? `${fmt(kwh / 1000, 2)} MWh` : `${fmt(kwh, 1)} kWh`;
+
+function getDustLabel(pct) {
+  if (pct >= 9.0) return { text: "High Dust Accumulation", tone: "amber" };
+  if (pct >= 4.0) return { text: "Moderate Dust", tone: "blue" };
+  return { text: "Clean", tone: "green" };
 }
 
-export function Metrics({ status: s, hours, daily, plan, cost, rec, history }) {
+export function OverviewHero({
+  status: s,
+  hours,
+  daily,
+  plan,
+  cost,
+  rec,
+  history,
+  onGoForecast,
+}) {
   const isGenerating = (s.latest_measured_power_kw || 0) > 1.0;
   const peakActualKw = hours.length
     ? Math.max(0, ...hours.map((h) => Number(h.actual_kw) || 0))
@@ -48,14 +51,10 @@ export function Metrics({ status: s, hours, daily, plan, cost, rec, history }) {
     ? Math.max(0, ...hours.map((h) => Number(h.clean_kw) || 0))
     : 0;
 
-  const displayPowerKw = isGenerating ? s.latest_measured_power_kw : peakActualKw;
-  const displayTargetKw = isGenerating
+  const actualPowerKw = isGenerating ? s.latest_measured_power_kw : peakActualKw;
+  const targetPowerKw = isGenerating
     ? s.latest_expected_clean_kw * (s.clean_baseline_pr || 0.86)
     : peakCleanKw;
-  const powerDeltaPct =
-    displayTargetKw > 0
-      ? Math.max(0, ((displayTargetKw - displayPowerKw) / displayTargetKw) * 100)
-      : s.current_soiling_pct;
 
   const prevDayLoss =
     daily.length >= 2 ? Number(daily[daily.length - 2].soiling_pct) : null;
@@ -67,175 +66,138 @@ export function Metrics({ status: s, hours, daily, plan, cost, rec, history }) {
     prevDayLoss != null ? currDayLoss - prevDayLoss : 0.28;
 
   const daysSinceWash = Math.max(0, Number(s.days_since_last_wash ?? 0));
-  const estAccumulatedLoss = Math.max(
-    Number(s.daily_revenue_loss_inr || 0),
-    Math.round(Number(s.daily_revenue_loss_inr || 0) * Math.max(1, daysSinceWash * 0.55)),
+  const dailyRevLoss = Number(s.daily_revenue_loss_inr || 0);
+  const totalRevLoss = Math.max(
+    dailyRevLoss,
+    Math.round(dailyRevLoss * Math.max(1, daysSinceWash * 0.55)),
   );
 
   const lastWashRaw =
     s.last_wash_date || history?.cleaning_events?.[0]?.cleaned_at?.slice(0, 10);
-  const lastWashNote =
-    history?.cleaning_events?.[0]?.notes || "Manual water rinse";
+  const dustStatus = getDustLabel(Number(s.current_soiling_pct || 0));
 
-  let washHeadline = "HOLD WASH";
-  let daysAway = null;
+  let washBannerTitle = "NO URGENT WASH NEEDED — MONITORING DUST LEVELS";
   if (plan?.date) {
     const refStr = s.last_updated?.slice(0, 10) || plan.rows?.[0]?.date || plan.date;
-    const diffMs =
-      new Date(plan.date + "T00:00:00") - new Date(refStr + "T00:00:00");
-    daysAway = Math.max(0, Math.round(diffMs / 86400000));
-    washHeadline = `${day(plan.date).toUpperCase()} • ${
+    const daysAway = Math.max(
+      0,
+      Math.round((new Date(plan.date + "T00:00:00") - new Date(refStr + "T00:00:00")) / 86400000),
+    );
+    washBannerTitle = `RECOMMENDED WASH: ${day(plan.date).toUpperCase()} (${
       daysAway === 0 ? "TODAY" : `IN ${daysAway} DAY${daysAway === 1 ? "" : "S"}`
-    }`;
+    }) • NET PROFIT +${money(plan.savings)}`;
   }
 
-  const netSavings = Number(plan?.savings || 0);
-  const recoveryInr = plan?.date
-    ? Number(cost || 0) + netSavings
+  const recovery = plan?.date
+    ? Number(cost || 0) + Number(plan.savings || 0)
     : Number(rec?.projected_14d_uncleaned_loss_inr || 0);
 
   return (
-    <div className="scada-kpi-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-      {/* 1. Live Power Output */}
-      <section className="scada-kpi scada-kpi-amber">
-        <div className="scada-kpi-head">
-          <Zap className="text-amber-400" />
-          <span>LIVE POWER OUTPUT</span>
-          {!isGenerating && <em className="scada-mini-tag">24h Peak</em>}
-        </div>
-        <div className="scada-kpi-body">
-          <div className="scada-kpi-val">{powerFmt(displayPowerKw)}</div>
-          {hours.length > 1 && (
-            <div className="scada-spark" aria-hidden="true">
-              <ResponsiveContainer>
-                <AreaChart
-                  data={hours}
-                  margin={{ left: 0, top: 3, right: 0, bottom: 0 }}
-                  accessibilityLayer={false}
-                >
-                  <Fade id="kpiPowerGrad" color="#f59e0b" />
-                  <YAxis hide domain={["dataMin", "dataMax"]} />
-                  <Area
-                    type="monotone"
-                    dataKey="actual_kw"
-                    stroke="#f59e0b"
-                    fill="url(#kpiPowerGrad)"
-                    strokeWidth={1.8}
-                    isAnimationActive={false}
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </div>
-        <div className="scada-kpi-sub">
-          Clean-Sky Target: {powerFmt(displayTargetKw)}{" "}
-          <span className="text-rose-400 font-medium">
-            (-{fmt(powerDeltaPct, 1)}% loss)
-          </span>
-        </div>
-      </section>
+    <div className="space-y-6">
+      {/* Hero Spotlight Row: 3 Large, High-Contrast Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr] gap-6">
+        {/* 1. Primary Spotlight: Current Soiling Loss */}
+        <section className="tab-card tab-card-spotlight md:col-span-2 lg:col-span-1 p-6 flex flex-col justify-between gap-4">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <span className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-amber-300">
+              <SunDim className="w-5 h-5" />
+              Current Soiling Loss
+            </span>
+            <span className={`tab-status-pill ${dustStatus.tone}`}>
+              {dustStatus.text}
+            </span>
+          </div>
 
-      {/* 2. Current Soiling Loss */}
-      <section className="scada-kpi">
-        <div className="scada-kpi-head">
-          <SunDim className="text-amber-400" />
-          <span>CURRENT SOILING LOSS</span>
-        </div>
-        <div className="scada-kpi-val-row">
-          <span className="scada-kpi-val">{fmt(s.current_soiling_pct, 2)}%</span>
-          <span className="scada-amber-pill">
-            {dailyDrift >= 0 ? "+" : ""}
-            {fmt(dailyDrift, 2)}% today
-          </span>
-        </div>
-        <div className="scada-kpi-sub">
-          Estimated dust accumulation • {energy(s.last_24h_lost_kwh)} lost/24h
-        </div>
-      </section>
+          <div className="flex items-baseline gap-3 flex-wrap">
+            <span className="text-4xl sm:text-5xl font-extrabold tracking-tight text-white">
+              {fmt(s.current_soiling_pct, 2)}%
+            </span>
+            <span className="text-sm font-semibold text-amber-300 bg-amber-500/15 border border-amber-400/30 px-3 py-1 rounded-full">
+              {dailyDrift >= 0 ? "+" : ""}
+              {fmt(dailyDrift, 2)}% today
+            </span>
+          </div>
 
-      {/* 3. Revenue Loss */}
-      <section className="scada-kpi">
-        <div className="scada-kpi-head">
-          <IndianRupee className="text-rose-400" />
-          <span>REVENUE LOSS</span>
-        </div>
-        <div className="scada-kpi-val">{money(estAccumulatedLoss)}</div>
-        <div className="scada-kpi-sub">
-          Accumulated since wash • {money(s.daily_revenue_loss_inr)}/day lost
-        </div>
-      </section>
+          <div className="pt-3 border-t border-slate-800 text-sm text-slate-300 flex items-center justify-between gap-2 flex-wrap">
+            <span>
+              Output: <strong className="text-white">{powerFmt(actualPowerKw)}</strong> vs{" "}
+              <strong className="text-slate-200">{powerFmt(targetPowerKw)}</strong> target
+            </span>
+            <span className="text-slate-400">
+              {isGenerating ? "Live" : "24h Peak"}
+            </span>
+          </div>
+        </section>
 
-      {/* 4. Days Since Wash */}
-      <section className="scada-kpi">
-        <div className="scada-kpi-head">
-          <Clock className="text-sky-400" />
-          <span>DAYS SINCE WASH</span>
-        </div>
-        <div className="scada-kpi-val">{daysSinceWash} Days</div>
-        <div className="scada-kpi-sub truncate" title={lastWashNote}>
-          Last wash: {lastWashRaw ? day(lastWashRaw, true) : "Pending"} ({lastWashNote})
-        </div>
-      </section>
+        {/* 2. Daily Revenue Lost */}
+        <section className="tab-card p-6 flex flex-col justify-between gap-4">
+          <div className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-slate-400">
+            <IndianRupee className="w-5 h-5 text-rose-400" />
+            Daily Revenue Lost
+          </div>
 
-      {/* 5. Optimal Wash Date (Gold Highlight Card) */}
-      <section className="scada-kpi scada-kpi-highlight">
-        <div className="scada-kpi-head">
-          <CalendarCheck className="text-amber-400" />
-          <span>OPTIMAL WASH DATE</span>
+          <div className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
+            {money(dailyRevLoss)}{" "}
+            <span className="text-lg font-medium text-slate-400">/ day</span>
+          </div>
+
+          <div className="pt-3 border-t border-slate-800 text-sm text-slate-400">
+            Lost every 24h at current soiling rate ({energyFmt(s.last_24h_lost_kwh)} lost/day)
+          </div>
+        </section>
+
+        {/* 3. Total Revenue Lost */}
+        <section className="tab-card p-6 flex flex-col justify-between gap-4">
+          <div className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-slate-400">
+            <TrendingUp className="w-5 h-5 text-amber-400" />
+            Total Revenue Lost
+          </div>
+
+          <div className="text-3xl sm:text-4xl font-extrabold tracking-tight text-rose-300">
+            {money(totalRevLoss)}
+          </div>
+
+          <div className="pt-3 border-t border-slate-800 text-sm text-slate-400">
+            Accumulated over {daysSinceWash} day{daysSinceWash === 1 ? "" : "s"} since{" "}
+            {lastWashRaw ? day(lastWashRaw, true) : "last wash"}
+          </div>
+        </section>
+      </div>
+
+      {/* Recommended Wash Banner */}
+      <section className="tab-card tab-wash-banner p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-2.5 text-base sm:text-lg font-bold text-white">
+            <CalendarCheck className="w-5 h-5 text-emerald-400 shrink-0" />
+            <span>{washBannerTitle}</span>
+          </div>
+          <p className="m-0 text-sm text-slate-300">
+            Wash cost: <strong className="text-white">{money(cost)}</strong> &bull; Projected 14-day recovery:{" "}
+            <strong className="text-emerald-300">{money(recovery)}</strong> &bull; Model:{" "}
+            {s.model_source || "XGBoost Soiling Forecaster"}
+          </p>
         </div>
-        <div className="scada-kpi-val-gold">{washHeadline}</div>
-        <div>
-          <span className={plan?.date ? "scada-green-pill" : "scada-neutral-pill"}>
-            {plan?.date
-              ? `RECOMMENDED • NET ROI ${money(plan.savings)}`
-              : "HOLD • WITHIN THRESHOLD"}
-          </span>
-        </div>
-        <div className="scada-kpi-sub">
-          Wash cost: {money(cost)} | Recovery: {money(recoveryInr)}
-        </div>
+
+        <button
+          type="button"
+          className="tab-btn-secondary shrink-0"
+          onClick={onGoForecast}
+        >
+          <span>View 14-Day Forecast</span>
+          <ArrowRight className="w-4 h-4" />
+        </button>
       </section>
     </div>
   );
 }
 
-export function Details({ row: r, kind, cost }) {
-  const items =
-    kind === "power"
-      ? [
-          ["Digital twin", fmt(r.clean_kw, 2) + " kW"],
-          ["Actual inverter", fmt(r.actual_kw, 2) + " kW"],
-          ["Δ Power lost", fmt(r.lost_kw, 2) + " kW"],
-          ["GHI", fmt(r.ghi, 1) + " W/m²"],
-        ]
-      : [
-          ["Soiling loss", fmt(r.predicted_soiling_pct ?? r.soiling_pct, 2) + "%"],
-          ["Cumulative loss", money(r.cumulative_loss_inr, 2)],
-          ["Rain forecast", fmt(r.forecast_rain_mm ?? r.rain_mm, 2) + " mm"],
-          ["Net if washed", money(r.net, 2)],
-          ["Net ROI", fmt(((r.net ?? 0) / (cost || 1)) * 100, 1) + "%"],
-        ];
-  return (
-    <div className="tip">
-      <b>{day(r.date, true)}</b>
-      {items.map(([k, v]) => (
-        <div key={k} className="flex justify-between gap-3">
-          <span>{k}</span>
-          <strong>{v}</strong>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function SoilingTooltip({ active, payload }) {
+function ForecastChartTooltip({ active, payload }) {
   if (!active || !payload?.length) return null;
   const r = payload[0].payload;
   const isForecast = r.pred_soiling_pct != null && r.hist_soiling_pct == null;
   const pct = r.pred_soiling_pct ?? r.hist_soiling_pct;
   return (
-    <div className="tip">
+    <div className="tip text-sm">
       <b>
         {day(r.date, true)} · {isForecast ? "XGBoost Forecast" : "Historical"}
       </b>
@@ -265,11 +227,11 @@ function SoilingTooltip({ active, payload }) {
   );
 }
 
-function PowerTooltip({ active, payload }) {
+function DiurnalTooltip({ active, payload }) {
   if (!active || !payload?.length) return null;
   const r = payload[0].payload;
   return (
-    <div className="tip">
+    <div className="tip text-sm">
       <b>
         {day(r.date, true)} {r.time} IST
       </b>
@@ -289,28 +251,22 @@ function PowerTooltip({ active, payload }) {
   );
 }
 
-const axisStyle = {
+const axisProps = {
   axisLine: false,
   tickLine: false,
-  tick: { fill: "#94a3b8", fontSize: 11 },
+  tick: { fill: "#94a3b8", fontSize: 13 },
 };
 
-export function PerformanceHub({ hours, daily, plan, forecast, status }) {
-  const [seriesVis, setSeriesVis] = useState({
-    actual: true,
-    twin: true,
-    forecast: true,
-    wash: true,
-  });
-
+export function ForecastChartCard({ daily, plan, forecast, status, hours }) {
+  const [showPower, setShowPower] = useState(true);
   const histTail = (daily || []).slice(-10);
   const fcRows = plan?.rows || [];
   const washIdx = plan?.date ? fcRows.findIndex((r) => r.date === plan.date) : -1;
 
-  const combinedSoiling = [];
+  const combined = [];
   histTail.forEach((d, idx) => {
     const isBridge = idx === histTail.length - 1 && fcRows.length > 0;
-    combinedSoiling.push({
+    combined.push({
       date: d.date,
       hist_soiling_pct: Number(d.soiling_pct),
       pred_soiling_pct: isBridge ? Number(d.soiling_pct) : null,
@@ -322,84 +278,78 @@ export function PerformanceHub({ hours, daily, plan, forecast, status }) {
 
   fcRows.forEach((r, idx) => {
     const afterWash = washIdx >= 0 && idx >= washIdx;
-    combinedSoiling.push({
+    combined.push({
       date: r.date,
       hist_soiling_pct: null,
       pred_soiling_pct: Number(r.predicted_soiling_pct),
       roi_shaded: afterWash ? Number(r.predicted_soiling_pct) : null,
-      post_wash_floor: afterWash ? 0.2 : null,
       pm10: r.forecast_pm10,
       rain_mm: r.forecast_rain_mm,
     });
   });
 
-  const toggle = (key) =>
-    setSeriesVis((prev) => ({ ...prev, [key]: !prev[key] }));
-
   return (
-    <section className="scada-panel scada-chart-panel">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <h2 className="scada-panel-title">
-          <Activity className="text-amber-400" />
-          XGBOOST 14-DAY SOILING FORECAST &amp; DIGITAL TWIN PERFORMANCE
-        </h2>
-        <span className="scada-range-badge">
-          {forecast?.model_source || status?.model_source || "XGBoost Soiling Forecaster"}
-        </span>
-      </div>
-
-      {/* Top Chart: Soiling Accumulation (Historical Solid + Forecast Dashed + Wash Beacon) */}
-      <div className="scada-subchart-label flex justify-between items-center">
-        <span>Soiling Accumulation (%)</span>
+    <section className="tab-card p-6 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-bold text-white flex items-center gap-2.5 m-0">
+            <Activity className="w-5 h-5 text-amber-400" />
+            XGBoost 14-Day Soiling Trajectory
+          </h2>
+          <p className="text-sm text-slate-400 mt-1 mb-0">
+            {forecast?.model_source || status?.model_source || "XGBoost Soiling Forecaster"} &bull; Historical accumulation &amp; predicted dust curve
+          </p>
+        </div>
         {plan?.date && (
-          <span className="scada-beacon-pill">
-            OPTIMAL WASH DATE: {day(plan.date).toUpperCase()} (Net Benefit: {money(plan.savings)})
+          <span className="tab-status-pill green">
+            Optimal Wash: {day(plan.date)} (Net +{money(plan.savings)})
           </span>
         )}
       </div>
-      <div className="scada-plot-top">
+
+      <div className="h-[320px] w-full">
         <ResponsiveContainer>
           <ComposedChart
-            data={combinedSoiling}
-            margin={{ top: 14, left: -4, right: 16, bottom: 0 }}
+            data={combined}
+            margin={{ top: 12, left: 0, right: 16, bottom: 4 }}
           >
             <defs>
-              <linearGradient id="histGoldFill" x1="0" y1="0" x2="0" y2="1">
+              <linearGradient id="tabHistGold" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#f59e0b" stopOpacity={0.32} />
                 <stop offset="100%" stopColor="#f59e0b" stopOpacity={0.02} />
               </linearGradient>
-              <linearGradient id="roiGreenFill" x1="0" y1="0" x2="0" y2="1">
+              <linearGradient id="tabRoiGreen" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#10b981" stopOpacity={0.34} />
                 <stop offset="100%" stopColor="#10b981" stopOpacity={0.05} />
               </linearGradient>
             </defs>
             <CartesianGrid stroke="#1e293b" strokeDasharray="3 4" vertical={false} />
             <XAxis
-              {...axisStyle}
+              {...axisProps}
               dataKey="date"
               tickFormatter={(d) => day(d)}
-              minTickGap={22}
-              tickMargin={8}
+              minTickGap={26}
+              tickMargin={10}
             />
             <YAxis
-              {...axisStyle}
-              width={44}
+              {...axisProps}
+              width={52}
               tickFormatter={(v) => `${v}%`}
               domain={[0, "auto"]}
             />
             <Tooltip
               isAnimationActive={false}
               cursor={{ stroke: "#64748b", strokeDasharray: "4 3" }}
-              content={<SoilingTooltip />}
+              content={<ForecastChartTooltip />}
             />
-            {seriesVis.wash && plan?.date && (
+            {plan?.date && (
               <Area
                 type="monotone"
                 dataKey="roi_shaded"
                 stroke="#10b981"
-                strokeWidth={1.2}
+                strokeWidth={1.5}
                 strokeDasharray="3 3"
-                fill="url(#roiGreenFill)"
+                fill="url(#tabRoiGreen)"
                 connectNulls={false}
                 isAnimationActive={false}
               />
@@ -408,142 +358,76 @@ export function PerformanceHub({ hours, daily, plan, forecast, status }) {
               type="monotone"
               dataKey="hist_soiling_pct"
               stroke="#f59e0b"
-              strokeWidth={2.5}
-              fill="url(#histGoldFill)"
+              strokeWidth={3}
+              fill="url(#tabHistGold)"
               connectNulls={false}
               isAnimationActive={false}
             />
-            {seriesVis.forecast && (
-              <Line
-                type="monotone"
-                dataKey="pred_soiling_pct"
-                stroke="#fbbf24"
-                strokeWidth={2.5}
-                strokeDasharray="6 4"
-                dot={false}
-                connectNulls={false}
-                isAnimationActive={false}
-              />
-            )}
-            {seriesVis.wash && plan?.date && (
+            <Line
+              type="monotone"
+              dataKey="pred_soiling_pct"
+              stroke="#fbbf24"
+              strokeWidth={3}
+              strokeDasharray="7 5"
+              dot={false}
+              connectNulls={false}
+              isAnimationActive={false}
+            />
+            {plan?.date && (
               <ReferenceLine
                 x={plan.date}
-                stroke="#f59e0b"
-                strokeWidth={2}
+                stroke="#10b981"
+                strokeWidth={2.5}
               />
             )}
           </ComposedChart>
         </ResponsiveContainer>
       </div>
 
-      {/* Bottom Synchronized Chart: Power & Irradiance */}
-      <div className="scada-subchart-label mt-3 flex justify-between items-center">
-        <span>Actual Power vs. Clean-Sky Twin Target (kW) &amp; Irradiance (W/m²)</span>
-        <span className="text-slate-400">24h Diurnal Window</span>
-      </div>
-      <div className="scada-plot-bottom">
-        <ResponsiveContainer>
-          <ComposedChart
-            data={hours}
-            margin={{ top: 8, left: -4, right: 8, bottom: 0 }}
+      {/* Digital Twin Power Curve Toggle */}
+      <div className="pt-4 border-t border-slate-800">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <span className="text-sm font-semibold text-slate-200">
+            24h Digital Twin vs. Actual Inverter Output (kW)
+          </span>
+          <button
+            type="button"
+            className="text-sm px-3 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-300"
+            onClick={() => setShowPower((v) => !v)}
           >
-            <defs>
-              <linearGradient id="powerAmberFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#f59e0b" stopOpacity={0.34} />
-                <stop offset="100%" stopColor="#f59e0b" stopOpacity={0.01} />
-              </linearGradient>
-            </defs>
-            <CartesianGrid stroke="#1e293b" strokeDasharray="3 4" vertical={false} />
-            <XAxis
-              {...axisStyle}
-              dataKey="time"
-              minTickGap={22}
-              tickMargin={6}
-            />
-            <YAxis
-              {...axisStyle}
-              width={44}
-              tickFormatter={(v) => (v >= 1000 ? `${+(v / 1000).toFixed(1)}M` : `${v}`)}
-            />
-            <YAxis
-              {...axisStyle}
-              yAxisId="ghi"
-              orientation="right"
-              width={36}
-              tickFormatter={(v) => `${v}`}
-            />
-            <Tooltip
-              isAnimationActive={false}
-              cursor={{ stroke: "#64748b", strokeDasharray: "4 3" }}
-              content={<PowerTooltip />}
-            />
-            <Bar
-              yAxisId="ghi"
-              dataKey="ghi"
-              fill="#38bdf8"
-              opacity={0.18}
-              radius={[2, 2, 0, 0]}
-              maxBarSize={14}
-              isAnimationActive={false}
-            />
-            {seriesVis.twin && (
-              <Line
-                type="monotone"
-                dataKey="clean_kw"
-                stroke="#38bdf8"
-                strokeWidth={2}
-                dot={false}
-                isAnimationActive={false}
-              />
-            )}
-            {seriesVis.actual && (
-              <Area
-                type="monotone"
-                dataKey="actual_kw"
-                stroke="#f59e0b"
-                strokeWidth={2.4}
-                fill="url(#powerAmberFill)"
-                isAnimationActive={false}
-              />
-            )}
-          </ComposedChart>
-        </ResponsiveContainer>
-      </div>
-
-      {/* Interactive Legend */}
-      <div className="scada-chart-legend flex flex-wrap justify-center gap-3 mt-3">
-        <button
-          type="button"
-          className={seriesVis.actual ? "active" : ""}
-          onClick={() => toggle("actual")}
-        >
-          <i style={{ background: "#f59e0b" }} />
-          Actual Power
-        </button>
-        <button
-          type="button"
-          className={seriesVis.twin ? "active" : ""}
-          onClick={() => toggle("twin")}
-        >
-          <i style={{ background: "#38bdf8" }} />
-          Clean-Sky Twin Target
-        </button>
-        <button
-          type="button"
-          className={seriesVis.forecast ? "active" : ""}
-          onClick={() => toggle("forecast")}
-        >
-          <i className="dashed" style={{ borderColor: "#fbbf24" }} />
-          XGBoost Soiling Forecast
-        </button>
-        <button
-          type="button"
-          className={seriesVis.wash ? "active" : ""}
-          onClick={() => toggle("wash")}
-        >
-          <i className="dot" style={{ background: "#10b981" }} />
-          Optimal Wash Target
-        </button>
+            {showPower ? "Hide Power Curve" : "Show Power Curve"}
+          </button>
+        </div>
+        {showPower && hours.length > 0 && (
+          <div className="h-[210px] w-full">
+            <ResponsiveContainer>
+              <ComposedChart data={hours} margin={{ top: 8, left: 0, right: 12, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="tabPowerAmber" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#f59e0b" stopOpacity={0.32} />
+                    <stop offset="100%" stopColor="#f59e0b" stopOpacity={0.01} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid stroke="#1e293b" strokeDasharray="3 4" vertical={false} />
+                <XAxis {...axisProps} dataKey="time" minTickGap={26} tickMargin={8} />
+                <YAxis
+                  {...axisProps}
+                  width={52}
+                  tickFormatter={(v) => (v >= 1000 ? `${+(v / 1000).toFixed(1)} MW` : `${v}`)}
+                />
+                <YAxis {...axisProps} yAxisId="ghi" orientation="right" width={46} />
+                <Tooltip
+                  isAnimationActive={false}
+                  cursor={{ stroke: "#64748b", strokeDasharray: "4 3" }}
+                  content={<DiurnalTooltip />}
+                />
+                <Bar yAxisId="ghi" dataKey="ghi" fill="#38bdf8" opacity={0.16} maxBarSize={16} isAnimationActive={false} />
+                <Line type="monotone" dataKey="clean_kw" stroke="#38bdf8" strokeWidth={2.2} dot={false} isAnimationActive={false} />
+                <Area type="monotone" dataKey="actual_kw" stroke="#f59e0b" strokeWidth={2.5} fill="url(#tabPowerAmber)" isAnimationActive={false} />
+              </ComposedChart>
+            </ResponsiveContainer>
+          </div>
+        )}
       </div>
     </section>
   );

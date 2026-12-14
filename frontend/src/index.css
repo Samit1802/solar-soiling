@@ -1824,3 +1824,226 @@ main.wrap {
   font-size: 11.5px;
   color: #64748b;
 }
+
+
+/* ==========================================
+   4-TAB RESPONSIVE SCADA ARCHITECTURE
+   ========================================== */
+.tab-app-shell {
+  min-height: 100vh;
+  background: #0b1120;
+  color: #f1f5fc;
+}
+.tab-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: rgba(11, 17, 32, 0.92);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid #1e293b;
+}
+.tab-plant-pill {
+  background: #111827;
+  border: 1px solid #1e293b;
+  border-radius: 9999px;
+  padding: 6px 14px;
+}
+.tab-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+.tab-dot.on {
+  background: #34d399;
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.7);
+}
+.tab-dot.off {
+  background: #f59e0b;
+}
+.tab-plant-select {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0 6px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: #f8fafc;
+  cursor: pointer;
+  max-width: 210px;
+}
+.tab-plant-select option {
+  background: #111827;
+  color: #f8fafc;
+}
+.tab-nav-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 8px 13px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+.tab-nav-btn:hover:not(:disabled) {
+  color: #f8fafc;
+  background: #111827;
+  border-color: #1e293b;
+  filter: none;
+}
+.tab-nav-btn.active {
+  color: #fbbf24;
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.35);
+}
+.tab-signout-btn {
+  background: #111827;
+  border: 1px solid #1e293b;
+  color: #cbd5e1;
+  font-size: 14px;
+  padding: 8px 13px;
+  border-radius: 10px;
+}
+.tab-signout-btn:hover:not(:disabled) {
+  color: #fda4af;
+  border-color: rgba(244, 63, 94, 0.45);
+  filter: none;
+}
+.tab-bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  background: rgba(11, 17, 32, 0.96);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-top: 1px solid #1e293b;
+  padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+}
+@media (min-width: 768px) {
+  .tab-bottom-nav {
+    display: none;
+  }
+}
+.tab-bottom-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px 2px;
+  border: 0;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 10px;
+}
+.tab-bottom-btn.active {
+  color: #fbbf24;
+  background: rgba(245, 158, 11, 0.1);
+}
+.tab-card {
+  background: #111827;
+  border: 1px solid #1e293b;
+  border-radius: 16px;
+}
+.tab-card-spotlight {
+  border-color: rgba(245, 158, 11, 0.55);
+  background:
+    radial-gradient(circle at 22% 18%, rgba(245, 158, 11, 0.16), transparent 65%),
+    #111827;
+  box-shadow: 0 0 36px rgba(245, 158, 11, 0.12);
+}
+.tab-wash-banner {
+  border-color: rgba(16, 185, 129, 0.35);
+  background:
+    linear-gradient(135deg, rgba(16, 185, 129, 0.08) 0%, #111827 65%);
+}
+.tab-status-pill {
+  font-size: 13px;
+  font-weight: 600;
+  padding: 4px 12px;
+  border-radius: 9999px;
+}
+.tab-status-pill.amber {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.38);
+}
+.tab-status-pill.blue {
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+.tab-status-pill.green {
+  background: rgba(16, 185, 129, 0.16);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+.tab-btn-primary {
+  padding: 12px 22px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 55%, #d97706 100%);
+  border: 1px solid rgba(254, 243, 199, 0.45);
+  color: #090d16;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  box-shadow: 0 10px 26px rgba(245, 158, 11, 0.28);
+}
+.tab-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.07);
+  border-color: #fef3c7;
+}
+.tab-btn-secondary {
+  padding: 10px 18px;
+  border-radius: 11px;
+  background: #1e293b;
+  border: 1px solid #334155;
+  color: #f8fafc;
+  font-size: 14px;
+  font-weight: 600;
+}
+.tab-btn-secondary:hover:not(:disabled) {
+  background: #334155;
+  border-color: #475569;
+  filter: none;
+}
+.tab-kwh-input {
+  width: 140px;
+  background: #0b1120;
+  border: 1px solid #334155;
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 14px;
+  color: #f8fafc;
+  outline: none;
+}
+.tab-kwh-input:focus {
+  border-color: #f59e0b;
+}
+.tab-btn-save {
+  padding: 8px 16px;
+  border-radius: 10px;
+  background: #0f766e;
+  border: 1px solid #14b8a6;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+}
+.tab-btn-save:hover:not(:disabled) {
+  background: #0d9488;
+  filter: none;
+}
+@media (max-width: 640px) {
+  .tab-plant-select {
+    max-width: 145px;
+    font-size: 13px;
+  }
+}
