@@ -21,6 +21,10 @@ import {
   Sparkles,
   Activity,
   Cpu,
+  ArrowRight,
+  ShieldCheck,
+  Clock,
+  Sun,
 } from "lucide-react";
 import { day, fmt, money } from "./economics";
 import { FlowBar } from "./FlowBar";
@@ -152,6 +156,7 @@ export function OverviewBento({
   actionBusy,
   busy,
   onOpenWashModal,
+  onOpenForecast,
 }) {
   const [hoveredBar, setHoveredBar] = useState(null);
   const soilingPct = Number(s?.current_soiling_pct || 0);
@@ -189,60 +194,168 @@ export function OverviewBento({
     washSubhead = `Clean on ${plan.date}`;
   }
 
+  const anomalyCount = Number(s?.filtered_anomalies_count || 0);
+  const qualityFlag = s?.quality_flag || "VALID";
+  const lastUpdatedLabel = s?.last_updated ? s.last_updated.replace("T", " ") : "Live";
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-      {/* LEFT SECTION (lg:col-span-8) */}
-      <div className="lg:col-span-8 flex flex-col gap-5">
-        {/* Top Hero Card: Clean-Sky Energy Flow */}
-        <section className="bento-card p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <span className="text-xs font-medium text-slate-400">
+    <div className="overview-hero-stage">
+      {/* Atmospheric Layers: Tidewell fluted glass + Fernwood dot-matrix + Northline vertical aurora */}
+      <div className="overview-fluted" aria-hidden="true" />
+      <div className="overview-dots" aria-hidden="true" />
+      <div className="overview-aurora" aria-hidden="true" />
+
+      <div className="relative z-10">
+        {/* TOP EDITORIAL HERO ZONE (Northline + Fernwood inspired) */}
+        <div className="px-5 sm:px-8 pt-7 pb-6">
+          {/* Top micro-badges */}
+          <div className="flex flex-wrap items-center justify-center gap-2.5 mb-5">
+            <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium px-3 py-1 rounded-full bg-slate-900/80 border border-slate-700/80 text-slate-300 backdrop-blur-md">
+              <Sun className="w-3.5 h-3.5 text-amber-400" />
               {site} &bull; {profile.label}
             </span>
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-slate-900/90 border border-slate-700/80 text-slate-300">
+            <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium px-3 py-1 rounded-full bg-slate-900/80 border border-slate-700/80 text-slate-300 backdrop-blur-md">
               <Cpu className="w-3.5 h-3.5 text-amber-400" />
               {forecast?.model_source || s?.model_source || "XGBoost Soiling Forecaster"}
             </span>
+            <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 backdrop-blur-md">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              Data Hygiene: Active ({anomalyCount} scrubbed)
+            </span>
           </div>
 
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white mb-5">
-            <span className="text-sky-400">{deliveredPct}%</span> of clean-sky output is reaching the grid
-          </h1>
-
-          <FlowBar soilingLossPct={soilingPct} />
-
-          {/* 3 Embedded Sub-Metric Boxes */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-5">
-            <div className="bento-subbox">
-              <div className="flex items-center gap-1.5 text-xs text-slate-400">
-                <AlertTriangle className="w-3.5 h-3.5 text-rose-400" />
-                <span>Lost in 24h</span>
+          {/* 3-Column Hero: Flanking Stats + Center Headline & Dual CTAs */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-6">
+            {/* Left Flanking Callouts */}
+            <div className="lg:col-span-3 grid grid-cols-2 lg:grid-cols-1 gap-4 lg:gap-6 order-2 lg:order-1 text-center lg:text-left">
+              <div>
+                <div className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
+                  {fmt(soilingPct, 2)}%
+                </div>
+                <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400 mt-1">
+                  SOILING LOSS
+                </div>
               </div>
-              <div className="text-lg font-bold text-rose-400 mt-1">
-                {fmt(s?.last_24h_lost_kwh, 0)} kWh
-              </div>
-              <div className="text-[11px] text-slate-400 mt-0.5">{scaleBadge}</div>
-            </div>
-
-            <div className="bento-subbox">
-              <div className="flex items-center gap-1.5 text-xs text-slate-400">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Delivered in 24h</span>
-              </div>
-              <div className="text-lg font-bold text-emerald-400 mt-1">
-                {energyFmt(s?.last_24h_actual_kwh)}
-              </div>
-              <div className="text-[11px] text-slate-400 mt-0.5">
-                Estimated From The Loss Ratio
+              <div>
+                <div className="text-3xl sm:text-4xl font-extrabold tracking-tight text-rose-400">
+                  {fmt(s?.last_24h_lost_kwh, 0)} <span className="text-lg font-bold">kWh</span>
+                </div>
+                <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400 mt-1">
+                  LOST IN 24H ({scaleBadge.toUpperCase()})
+                </div>
               </div>
             </div>
 
-            <form onSubmit={onSubmitKwh} className="bento-subbox flex flex-col justify-between">
-              <div className="flex items-center gap-1.5 text-xs text-slate-400">
-                <Zap className="w-3.5 h-3.5 text-amber-400" />
-                <span>Quick Log Today&apos;s kWh</span>
+            {/* Center Editorial Headline + Dual Pill CTAs */}
+            <div className="lg:col-span-6 text-center order-1 lg:order-2">
+              <h1 className="overview-hero-title">
+                {deliveredPct}%{" "}
+                <span className="overview-editorial-accent font-normal px-1">
+                  reaching
+                </span>{" "}
+                <br className="hidden sm:inline" />
+                the clean-sky grid.
+              </h1>
+              <p className="mt-4 mb-0 text-sm sm:text-base text-slate-300/90 max-w-lg mx-auto leading-relaxed">
+                Live clean-sky digital twin &amp; XGBoost soiling analytics &mdash;{" "}
+                <span className="text-white font-semibold">{daysSinceWash} days</span>{" "}
+                since last array wash.
+              </p>
+
+              <div className="flex flex-wrap items-center justify-center gap-3 mt-6">
+                <button
+                  type="button"
+                  className="overview-cta-primary"
+                  disabled={busy || actionBusy}
+                  onClick={onOpenWashModal}
+                >
+                  <Sparkles className="w-4 h-4" />
+                  <span>+ LOG WASH COMPLETED</span>
+                </button>
+
+                {onOpenForecast && (
+                  <button
+                    type="button"
+                    className="overview-cta-secondary"
+                    onClick={onOpenForecast}
+                  >
+                    <span>14-Day Forecast</span>
+                    <ArrowRight className="w-4 h-4 text-amber-400" />
+                  </button>
+                )}
               </div>
-              <div className="flex items-center gap-1.5 mt-1.5">
+            </div>
+
+            {/* Right Flanking Callouts */}
+            <div className="lg:col-span-3 grid grid-cols-2 lg:grid-cols-1 gap-4 lg:gap-6 order-3 text-center lg:text-right">
+              <div>
+                <div className="text-3xl sm:text-4xl font-extrabold tracking-tight text-amber-300">
+                  {money(dailyRevLoss)}
+                </div>
+                <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400 mt-1">
+                  DAILY REVENUE BLEED
+                </div>
+              </div>
+              <div>
+                <div className="text-3xl sm:text-4xl font-extrabold tracking-tight text-emerald-400">
+                  {money(plan?.savings || 0)}
+                </div>
+                <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400 mt-1">
+                  14-DAY NET SAVINGS
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* 3-CARD PERSPECTIVE FAN STAGE (Northline + Fernwood inspired) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 px-5 sm:px-8 pt-2 pb-8 items-stretch">
+          {/* LEFT TILTED CARD: Clean-Sky Energy Flow + Quick Log kWh */}
+          <section className="lg:col-span-4 overview-fan-card p-5 flex flex-col justify-between gap-4 lg:-rotate-[1.5deg] lg:translate-y-2 hover:rotate-0 hover:translate-y-0">
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <h2 className="text-sm font-semibold text-slate-100 m-0 flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                  Clean-sky energy flow
+                </h2>
+                <span className="text-[11px] font-mono text-slate-400">
+                  {deliveredPct}% grid
+                </span>
+              </div>
+
+              <FlowBar soilingLossPct={soilingPct} />
+
+              <div className="grid grid-cols-2 gap-2.5 mt-4">
+                <div className="bento-subbox">
+                  <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span>Delivered 24h</span>
+                  </div>
+                  <div className="text-base font-bold text-emerald-400 mt-1">
+                    {energyFmt(s?.last_24h_actual_kwh)}
+                  </div>
+                </div>
+                <div className="bento-subbox">
+                  <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                    <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                    <span>Lost 24h</span>
+                  </div>
+                  <div className="text-base font-bold text-rose-400 mt-1">
+                    {fmt(s?.last_24h_lost_kwh, 0)} kWh
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <form onSubmit={onSubmitKwh} className="bento-subbox">
+              <div className="flex items-center justify-between gap-2 text-xs text-slate-300">
+                <span className="flex items-center gap-1.5 font-medium">
+                  <Zap className="w-3.5 h-3.5 text-amber-400" />
+                  Quick Log Today&apos;s kWh
+                </span>
+                <span className="text-[10.5px] text-slate-500">Zero-CSV</span>
+              </div>
+              <div className="flex items-center gap-1.5 mt-2">
                 <input
                   type="number"
                   min="0"
@@ -261,25 +374,23 @@ export function OverviewBento({
                   Save
                 </button>
               </div>
-              <div className="text-[11px] text-slate-400 mt-1 truncate">
-                {kwhNote ? (
-                  <span className={kwhNote.ok ? "text-emerald-400" : "text-rose-400"}>
-                    {kwhNote.text}
-                  </span>
-                ) : (
-                  `Sync: ${s?.last_updated ? s.last_updated.replace("T", " ") : "Live"}`
-                )}
-              </div>
+              {kwhNote && (
+                <div
+                  className={`text-[11px] mt-1.5 ${
+                    kwhNote.ok ? "text-emerald-400" : "text-rose-400"
+                  }`}
+                >
+                  {kwhNote.text}
+                </div>
+              )}
             </form>
-          </div>
-        </section>
+          </section>
 
-        {/* Bottom Row: 3 Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 flex-1">
-          {/* Card 1: Array soiling state */}
-          <section className="bento-card p-5 flex flex-col justify-between">
+          {/* CENTER ELEVATED HERO CARD: Radial Soiling Gauge + Ambient Dust */}
+          <section className="lg:col-span-4 overview-fan-card overview-fan-center p-5 flex flex-col justify-between gap-3 lg:z-10 lg:-translate-y-1.5 hover:-translate-y-2">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-slate-200 m-0">
+              <h2 className="text-sm font-semibold text-slate-100 m-0 flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-amber-400" />
                 Array soiling state
               </h2>
               <span className={actionNeeded ? "bento-pill-coral" : "bento-pill-emerald"}>
@@ -289,185 +400,177 @@ export function OverviewBento({
             </div>
 
             <RadialSoilingGauge pct={soilingPct} actionNeeded={actionNeeded} />
-          </section>
 
-          {/* Card 2: Revenue bleed (Daily & Total Lost) */}
-          <section className="bento-card p-5 flex flex-col justify-between">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-slate-200 m-0">
-                Revenue bleed
-              </h2>
-              <span className="bento-badge-icon coral" aria-hidden="true">
-                <IndianRupee className="w-4 h-4" />
-              </span>
-            </div>
-
-            <div className="my-3">
-              <div className="text-2xl sm:text-3xl font-extrabold tracking-tight text-rose-400">
-                {money(dailyRevLoss)}{" "}
-                <span className="text-sm font-medium text-slate-400">/ day</span>
-              </div>
-              <div className="text-xs text-slate-400 mt-1">
-                {fmt(s?.last_24h_lost_kwh, 0)} kWh lost in 24h at ₹{fmt(tariff, 1)}/kWh
-              </div>
-            </div>
-
-            <div className="pt-3 border-t border-slate-800/90 flex items-center justify-between gap-2">
-              <div>
-                <div className="text-[11px] uppercase tracking-wider text-slate-400">
-                  Total Revenue Lost
-                </div>
-                <div className="text-xs text-slate-500">
-                  Accumulated since last wash ({daysSinceWash}d)
-                </div>
-              </div>
-              <div className="text-base font-bold text-amber-300">
-                {money(totalRevLoss)}
-              </div>
-            </div>
-          </section>
-
-          {/* Card 3: Ambient dust */}
-          <section className="bento-card p-5 flex flex-col justify-between">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-slate-200 m-0">
-                Ambient dust
-              </h2>
-              <span className="bento-badge-icon sky" aria-hidden="true">
-                <Wind className="w-4 h-4" />
-              </span>
-            </div>
-
-            <div className="my-3">
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-2xl sm:text-3xl font-extrabold text-white">
-                  {fmt(pm10Now, 1)}
+            {/* Embedded Ambient Dust Meter */}
+            <div className="bento-subbox space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="flex items-center gap-1.5 text-slate-400">
+                  <Wind className="w-3.5 h-3.5 text-sky-400" />
+                  Ambient PM10 now
                 </span>
-                <span className="text-sm text-slate-400">µg/m³</span>
+                <strong className="text-white font-bold">
+                  {fmt(pm10Now, 1)} µg/m³
+                </strong>
               </div>
-              <div className="text-xs text-slate-400 mt-1">PM10 now</div>
-            </div>
-
-            <div className="space-y-2">
               <div className="bento-dust-track" aria-hidden="true">
                 <span
                   className="bento-dust-marker"
                   style={{ left: `${pm10MarkerPct}%` }}
                 />
               </div>
-              <div className="flex justify-between items-center text-xs text-slate-400">
+              <div className="flex justify-between items-center text-[11px] text-slate-400">
                 <span>Coarse dust</span>
-                <strong className="text-slate-200">{fmt(dustNow, 0)} µg/m³</strong>
+                <span className="text-slate-200 font-semibold">{fmt(dustNow, 0)} µg/m³</span>
               </div>
             </div>
           </section>
+
+          {/* RIGHT TILTED CARD: AI Wash Recommendation + 14-Day Strip */}
+          <aside className="lg:col-span-4 overview-fan-card p-5 flex flex-col justify-between gap-4 lg:rotate-[1.5deg] lg:translate-y-2 hover:rotate-0 hover:translate-y-0">
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <h2 className="text-sm font-semibold text-slate-100 m-0 flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                  AI wash timeline
+                </h2>
+                <span className="bento-badge-icon amber" aria-hidden="true">
+                  <Calendar className="w-4 h-4" />
+                </span>
+              </div>
+
+              <div className="flex items-baseline justify-between gap-2">
+                <div className="text-3xl font-extrabold tracking-tight text-white">
+                  {washBigDate}
+                </div>
+                <div className="text-xs text-slate-400">{washYearDay}</div>
+              </div>
+              <div className="text-sm font-semibold text-amber-300 mt-1">{washSubhead}</div>
+              <p className="text-xs text-slate-400 mt-1 mb-0 leading-relaxed">
+                {plan?.reason ||
+                  `Cumulative energy loss exceeds ${money(cost)} wash cost with no heavy rain forecast.`}
+              </p>
+
+              <div className="grid grid-cols-2 gap-2.5 mt-3">
+                <div className="bento-subbox">
+                  <div className="text-[11px] text-slate-400">Net savings</div>
+                  <div className="text-base font-extrabold text-emerald-400 mt-0.5">
+                    {money(plan?.savings || 0)}
+                  </div>
+                </div>
+                <div className="bento-subbox">
+                  <div className="text-[11px] text-slate-400">Wash cost</div>
+                  <div className="text-base font-extrabold text-white mt-0.5">
+                    {money(cost)}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="bento-bars-strip" role="list" aria-label="14-day soiling forecast bars">
+                {rows14.map((r, idx) => {
+                  const isWash = plan?.date && r.date === plan.date;
+                  const isRain = Number(r.forecast_rain_mm || 0) >= 5.0;
+                  const hPct = Math.max(
+                    18,
+                    Math.round((Number(r.predicted_soiling_pct || 0) / maxBarLoss) * 100),
+                  );
+                  const barTone = isWash ? "wash" : isRain ? "rain" : "soil";
+                  return (
+                    <button
+                      key={r.date}
+                      type="button"
+                      role="listitem"
+                      className={`bento-vbar ${barTone}`}
+                      style={{ height: `${hPct}%` }}
+                      onMouseEnter={() => setHoveredBar(idx)}
+                      onFocus={() => setHoveredBar(idx)}
+                      onMouseLeave={() => setHoveredBar(null)}
+                      onBlur={() => setHoveredBar(null)}
+                      aria-label={`${day(r.date, true)}: ${fmt(r.predicted_soiling_pct, 2)}% soiling, ${r.forecast_rain_mm}mm rain`}
+                    />
+                  );
+                })}
+              </div>
+
+              {hoveredBar != null && rows14[hoveredBar] ? (
+                <div className="text-xs text-slate-200 bg-slate-900/90 border border-slate-700/80 rounded-lg px-3 py-1.5 flex justify-between">
+                  <span>{day(rows14[hoveredBar].date, true)}</span>
+                  <span>
+                    {fmt(rows14[hoveredBar].predicted_soiling_pct, 2)}% &middot;{" "}
+                    {rows14[hoveredBar].forecast_rain_mm}mm rain
+                  </span>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
+                  <span className="flex items-center gap-1.5">
+                    <i className="w-2.5 h-2.5 rounded-sm bg-amber-500 inline-block" />
+                    Soiling
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <i className="w-2.5 h-2.5 rounded-sm bg-sky-400 inline-block" />
+                    Rain &ge;5mm
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <i className="w-2.5 h-2.5 rounded-sm bg-emerald-400 inline-block" />
+                    Wash day
+                  </span>
+                </div>
+              )}
+            </div>
+          </aside>
+        </div>
+
+        {/* BOTTOM 5-COLUMN TIDEWELL-STYLE TELEMETRY STRIP */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 border-t border-slate-800/90 bg-[#090D16]/80 backdrop-blur-md">
+          <div className="px-5 py-4 border-t-2 border-amber-400">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-300">
+              <Activity className="w-3.5 h-3.5" />
+              <span>Clean-Sky Twin</span>
+            </div>
+            <div className="text-sm font-bold text-white mt-1">{scaleBadge}</div>
+            <div className="text-[11px] text-slate-400">{daysSinceWash}d since last wash</div>
+          </div>
+
+          <div className="px-5 py-4 border-t-2 border-transparent">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-slate-400">
+              <IndianRupee className="w-3.5 h-3.5 text-rose-400" />
+              <span>Total Revenue Lost</span>
+            </div>
+            <div className="text-sm font-bold text-white mt-1">{money(totalRevLoss)}</div>
+            <div className="text-[11px] text-slate-400">
+              At ₹{fmt(tariff, 1)}/kWh tariff
+            </div>
+          </div>
+
+          <div className="px-5 py-4 border-t-2 border-transparent">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-slate-400">
+              <Wind className="w-3.5 h-3.5 text-sky-400" />
+              <span>Ambient Dust</span>
+            </div>
+            <div className="text-sm font-bold text-white mt-1">{fmt(pm10Now, 1)} µg/m³</div>
+            <div className="text-[11px] text-slate-400">Coarse {fmt(dustNow, 0)} µg/m³</div>
+          </div>
+
+          <div className="px-5 py-4 border-t-2 border-transparent">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-slate-400">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Telemetry Quality</span>
+            </div>
+            <div className="text-sm font-bold text-white mt-1">{qualityFlag}</div>
+            <div className="text-[11px] text-slate-400">{anomalyCount} intervals scrubbed</div>
+          </div>
+
+          <div className="px-5 py-4 border-t-2 border-transparent col-span-2 sm:col-span-1">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-slate-400">
+              <Clock className="w-3.5 h-3.5 text-amber-400" />
+              <span>Gateway Sync</span>
+            </div>
+            <div className="text-sm font-bold text-white mt-1 truncate">{lastUpdatedLabel}</div>
+            <div className="text-[11px] text-slate-400">Uno Q HIL &bull; Open-Meteo</div>
+          </div>
         </div>
       </div>
-
-      {/* RIGHT TALL SIDEBAR CARD (lg:col-span-4) */}
-      <aside className="lg:col-span-4 bento-card p-6 flex flex-col justify-between gap-4">
-        <div>
-          <div className="flex items-center justify-between gap-2 mb-4">
-            <h2 className="text-sm font-semibold text-slate-200 m-0">
-              AI wash recommendation
-            </h2>
-            <span className="bento-badge-icon amber" aria-hidden="true">
-              <Calendar className="w-4 h-4" />
-            </span>
-          </div>
-
-          <div className="text-4xl font-extrabold tracking-tight text-white leading-none">
-            {washBigDate}
-          </div>
-          <div className="text-xs text-slate-400 mt-1.5">{washYearDay}</div>
-
-          <div className="text-base font-bold text-white mt-4">{washSubhead}</div>
-          <p className="text-xs text-slate-400 mt-1.5 mb-0 leading-relaxed">
-            {plan?.reason ||
-              `Cumulative energy loss exceeds ${money(cost)} wash cost with no heavy rain forecast.`}
-          </p>
-
-          {/* 2 Financial Boxes */}
-          <div className="grid grid-cols-2 gap-3 my-5">
-            <div className="bento-subbox">
-              <div className="text-xs text-slate-400">14-day net savings</div>
-              <div className="text-xl font-extrabold text-emerald-400 mt-1">
-                {money(plan?.savings || 0)}
-              </div>
-            </div>
-            <div className="bento-subbox">
-              <div className="text-xs text-slate-400">Wash cost</div>
-              <div className="text-xl font-extrabold text-white mt-1">
-                {money(cost)}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* 14-Day Vertical Bar Strip */}
-        <div className="space-y-3">
-          <div className="bento-bars-strip" role="list" aria-label="14-day soiling forecast bars">
-            {rows14.map((r, idx) => {
-              const isWash = plan?.date && r.date === plan.date;
-              const isRain = Number(r.forecast_rain_mm || 0) >= 5.0;
-              const hPct = Math.max(
-                18,
-                Math.round((Number(r.predicted_soiling_pct || 0) / maxBarLoss) * 100),
-              );
-              const barTone = isWash ? "wash" : isRain ? "rain" : "soil";
-              return (
-                <button
-                  key={r.date}
-                  type="button"
-                  role="listitem"
-                  className={`bento-vbar ${barTone}`}
-                  style={{ height: `${hPct}%` }}
-                  onMouseEnter={() => setHoveredBar(idx)}
-                  onFocus={() => setHoveredBar(idx)}
-                  onMouseLeave={() => setHoveredBar(null)}
-                  onBlur={() => setHoveredBar(null)}
-                  aria-label={`${day(r.date, true)}: ${fmt(r.predicted_soiling_pct, 2)}% soiling, ${r.forecast_rain_mm}mm rain`}
-                />
-              );
-            })}
-          </div>
-
-          {hoveredBar != null && rows14[hoveredBar] ? (
-            <div className="text-xs text-slate-200 bg-slate-900/90 border border-slate-700/80 rounded-lg px-3 py-1.5 flex justify-between">
-              <span>{day(rows14[hoveredBar].date, true)}</span>
-              <span>
-                {fmt(rows14[hoveredBar].predicted_soiling_pct, 2)}% ·{" "}
-                {rows14[hoveredBar].forecast_rain_mm}mm rain
-              </span>
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
-              <span className="flex items-center gap-1.5">
-                <i className="w-2.5 h-2.5 rounded-sm bg-amber-500 inline-block" />
-                Soiling
-              </span>
-              <span className="flex items-center gap-1.5">
-                <i className="w-2.5 h-2.5 rounded-sm bg-sky-400 inline-block" />
-                Rain of 5 mm or more
-              </span>
-              <span className="flex items-center gap-1.5">
-                <i className="w-2.5 h-2.5 rounded-sm bg-emerald-400 inline-block" />
-                Wash day
-              </span>
-            </div>
-          )}
-
-          <button
-            type="button"
-            className="tab-btn-primary w-full justify-center"
-            disabled={busy || actionBusy}
-            onClick={onOpenWashModal}
-          >
-            <Sparkles className="w-4 h-4" />
-            <span>+ LOG WASH COMPLETED</span>
-          </button>
-        </div>
-      </aside>
     </div>
   );
 }

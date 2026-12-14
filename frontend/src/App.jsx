@@ -616,6 +616,7 @@ function Dashboard({
           actionBusy={actionBusy || kwhBusy}
           busy={busy}
           onOpenWashModal={() => washDialogRef.current?.showModal()}
+          onOpenForecast={() => setActiveTab("forecast")}
         />
       )}
 
