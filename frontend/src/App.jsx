@@ -142,7 +142,7 @@ function TopNav({
 }) {
   return (
     <header className="bg-transparent border-none shadow-none w-full flex justify-center sticky top-0 z-40 pointer-events-none">
-      <div className="dynamic-island-nav pointer-events-auto inline-flex w-fit max-w-[95vw] items-center gap-3 sm:gap-5 bg-[#0B0D12] text-white rounded-b-2xl px-4 py-2.5 border-x border-b border-white/12 shadow-[0_10px_28px_rgba(0,0,0,0.3)]">
+      <div className="dynamic-island-nav pointer-events-auto inline-flex w-fit max-w-[95vw] items-center gap-2.5 sm:gap-3.5 bg-[#0B0D12] text-white rounded-b-2xl px-3 py-1.5 border-x border-b border-white/12 shadow-[0_10px_28px_rgba(0,0,0,0.3)]">
         {/* Left: Brand Mark */}
         <div className="flex items-center gap-2 shrink-0">
           <span
@@ -189,7 +189,7 @@ function TopNav({
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            className="bg-white text-[#0B0D12] hover:bg-slate-100 font-semibold text-xs px-3 py-1.5 rounded-lg shadow-sm border-0 inline-flex items-center gap-1.5 whitespace-nowrap"
+            className="bg-white text-[#0B0D12] hover:bg-slate-100 font-semibold text-xs px-2.5 py-1 rounded-lg shadow-sm border-0 inline-flex items-center gap-1.5 whitespace-nowrap"
             aria-label="Sync telemetry"
             onClick={onSync}
             disabled={busy}
