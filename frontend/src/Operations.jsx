@@ -452,15 +452,17 @@ export function InvertersWashLogTab({ history, site, demo, status, manualLogs, o
 }
 
 export function PlantSettingsTab({
-  site,
+  site = "utility_3mw_plant_01",
   activePlant,
   systemProfile,
   setSystemProfile,
-  draft,
+  draft = {},
   setDraft,
   profile,
   valid,
   changed,
+  cost = 15000,
+  tariff = 6.5,
   status,
   fleet,
   choose,
@@ -528,6 +530,9 @@ export function PlantSettingsTab({
           <span className="font-kpi inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-white/10 border border-white/15 text-slate-100">
             Tariff: ₹{fmt(tariff ?? 6.5, 1)}/kWh
           </span>
+          <span className="font-kpi inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-white/10 border border-white/15 text-slate-100">
+            Wash Cost: {money(cost ?? profile?.cost ?? 15000)}
+          </span>
         </div>
         <h1 className="overview-hero-title">
           Plant calibration &amp;{" "}
@@ -582,7 +587,7 @@ export function PlantSettingsTab({
                 max="100000"
                 step="any"
                 aria-label="Tariff per kWh"
-                value={draft.tariff ?? "6.50"}
+                value={draft?.tariff ?? "6.50"}
                 onChange={(e) => setDraft({ ...draft, tariff: e.target.value })}
               />
             </span>
@@ -598,7 +603,7 @@ export function PlantSettingsTab({
                 max="1000000000"
                 step="any"
                 aria-label="Wash cost"
-                value={draft.cost ?? profile.cost}
+                value={draft?.cost ?? profile?.cost ?? 15000}
                 onChange={(e) => setDraft({ ...draft, cost: e.target.value })}
               />
             </span>
