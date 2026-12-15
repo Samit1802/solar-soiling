@@ -32,7 +32,7 @@ import { ScrollRevealCard } from "./ScrollReveal";
 const energyFmt = (kwh) =>
   kwh >= 1000 ? `${fmt(kwh / 1000, 2)} MWh` : `${fmt(kwh, 1)} kWh`;
 
-function FloatingTiltCard({ className = "", children }) {
+export function FloatingTiltCard({ className = "", children }) {
   const cardRef = useRef(null);
   const [tilt, setTilt] = useState({ rx: 0, ry: 0, ty: 0, gx: 50, gy: 50, active: false });
 

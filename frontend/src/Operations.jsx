@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { fmt, money, day, auditRows, exportAudit, profiles } from "./economics";
 import { ScrollRevealCard } from "./ScrollReveal";
+import { FloatingTiltCard } from "./Charts";
 
 const AmbientSolarBackdrop = lazy(() => import("./AmbientSolarBackdrop"));
 
@@ -235,50 +236,71 @@ export function InvertersWashLogTab({ history, site, demo, status, manualLogs, o
       </Suspense>
 
       <div className="relative z-10 space-y-6">
+        {/* Matching Editorial Hero Header */}
+        <header className="text-center px-4 pt-2 pb-2">
+          <div className="flex flex-wrap items-center justify-center gap-2 mb-4">
+            <span className="font-kpi inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-white/10 border border-white/15 text-slate-100">
+              <Cpu className="w-3.5 h-3.5 text-[#F27457]" />
+              6 String Inverters &bull; 500 kW Each
+            </span>
+            <span className="font-kpi inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-white/10 border border-white/15 text-slate-100">
+              Fleet Avg Soiling: {fmt(fleetAvg, 2)}%
+            </span>
+          </div>
+          <h1 className="overview-hero-title">
+            String inverter health &amp;{" "}
+            <span className="overview-editorial-accent">wash audit trail.</span>
+          </h1>
+          <p className="mt-3 mb-0 text-sm sm:text-base text-white/85 max-w-2xl mx-auto leading-relaxed">
+            String-group soiling variance and recorded cleaning resets across the Jodhpur 3 MW array.
+          </p>
+        </header>
+
         {/* Inverter-Level Drift (6 Units) */}
         <ScrollRevealCard delay={0}>
-          <section className="bg-[#0F1622]/90 border border-slate-800 rounded-2xl backdrop-blur-md p-6 space-y-5">
+          <FloatingTiltCard className="bg-[#0F172A]/55 backdrop-blur-xl border border-white/15 rounded-2xl p-6 shadow-[0_12px_32px_rgba(15,23,42,0.18)] space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold text-white flex items-center gap-2.5 m-0">
-              <Cpu className="w-5 h-5 text-sky-400" />
+              <Cpu className="w-5 h-5 text-[#4DB6AC]" />
               Inverter-Level Drift (6 Units)
             </h2>
-            <p className="text-sm text-slate-400 mt-1 mb-0">
-              String-group soiling variance relative to fleet average ({fmt(fleetAvg, 2)}%)
+            <p className="text-sm text-slate-300 mt-1 mb-0">
+              String-group soiling variance relative to fleet average (<span className="font-kpi">{fmt(fleetAvg, 2)}%</span>)
             </p>
           </div>
-          <span className="tab-status-pill blue">
+          <span className="font-kpi text-xs font-semibold px-3 py-1 rounded-full bg-[#4DB6AC]/15 border border-[#4DB6AC]/30 text-[#80CBC4]">
             Fleet Average: {fmt(fleetAvg, 2)}%
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {inverters.map((inv) => {
             const widthPct = Math.min(100, Math.max(6, (inv.pct / maxBar) * 100));
+            const driftDelta = Math.max(0, inv.pct - fleetAvg);
             return (
               <div
                 key={inv.id}
-                className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2.5"
+                className="p-4 rounded-xl bg-white/[0.04] border border-white/10 space-y-2.5"
               >
                 <div className="flex items-center justify-between gap-2 text-sm">
-                  <span className="font-bold text-white">{inv.id}</span>
-                  <span
-                    className={`font-semibold flex items-center gap-1.5 ${
-                      inv.aboveAvg ? "text-rose-400" : "text-slate-200"
-                    }`}
-                  >
-                    {inv.aboveAvg && <AlertTriangle className="w-4 h-4" />}
-                    {fmt(inv.pct, 2)}% soiling
-                    {inv.aboveAvg ? " · Above Avg" : ""}
-                  </span>
+                  <span className="font-kpi font-bold text-white">{inv.id}</span>
+                  <div className="flex items-center gap-2">
+                    {inv.aboveAvg && (
+                      <span className="font-kpi text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#F27457]/15 text-[#F27457] border border-[#F27457]/30 inline-flex items-center gap-1">
+                        <AlertTriangle className="w-3 h-3" />
+                        +{fmt(driftDelta, 2)}% drift
+                      </span>
+                    )}
+                    <span className="font-kpi font-semibold text-white">
+                      {fmt(inv.pct, 2)}% soiling
+                    </span>
+                  </div>
                 </div>
-                <div className="h-3 rounded-full bg-slate-900 overflow-hidden">
+                <div className="h-2.5 rounded-full bg-white/10 overflow-hidden">
                   <div
-                    className={`h-full rounded-full ${
-                      inv.aboveAvg
-                        ? "bg-gradient-to-r from-rose-500 to-rose-400"
-                        : "bg-gradient-to-r from-amber-500 to-amber-400"
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      inv.aboveAvg ? "bg-[#F27457]" : "bg-[#4DB6AC]"
                     }`}
                     style={{ width: `${widthPct}%` }}
                   />
@@ -287,13 +309,13 @@ export function InvertersWashLogTab({ history, site, demo, status, manualLogs, o
             );
           })}
         </div>
-          </section>
+          </FloatingTiltCard>
         </ScrollRevealCard>
 
         {/* Manual kWh Entries (Logged this session) */}
         {manualLogs.length > 0 && (
           <ScrollRevealCard delay={80}>
-            <section className="bg-[#0F1622]/90 border border-slate-800 rounded-2xl backdrop-blur-md p-6 space-y-4">
+            <FloatingTiltCard className="bg-[#0F172A]/55 backdrop-blur-xl border border-white/15 rounded-2xl p-6 shadow-[0_12px_32px_rgba(15,23,42,0.18)] space-y-4">
           <h2 className="text-lg font-bold text-white m-0">
             Recent Manual kWh Entries
           </h2>
@@ -309,36 +331,36 @@ export function InvertersWashLogTab({ history, site, demo, status, manualLogs, o
               </thead>
               <tbody>
                 {manualLogs.map((m, idx) => (
-                  <tr key={idx}>
-                    <td>{m.time}</td>
-                    <td className="font-semibold text-white">{fmt(m.kwh)} kWh</td>
-                    <td className="text-amber-300 font-semibold">{fmt(m.lossPct, 2)}%</td>
-                    <td>{(m.pr * 100).toFixed(1)}%</td>
+                  <tr key={idx} className="hover:bg-white/[0.04] transition-colors">
+                    <td className="font-kpi">{m.time}</td>
+                    <td className="font-kpi font-semibold text-white">{fmt(m.kwh)} kWh</td>
+                    <td className="font-kpi text-[#F27457] font-semibold">{fmt(m.lossPct, 2)}%</td>
+                    <td className="font-kpi">{(m.pr * 100).toFixed(1)}%</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-            </section>
+            </FloatingTiltCard>
           </ScrollRevealCard>
         )}
 
         {/* Cleaning & Wash History */}
         <ScrollRevealCard delay={160}>
-          <section className="bg-[#0F1622]/90 border border-slate-800 rounded-2xl backdrop-blur-md p-6 space-y-4">
+          <FloatingTiltCard className="bg-[#0F172A]/55 backdrop-blur-xl border border-white/15 rounded-2xl p-6 shadow-[0_12px_32px_rgba(15,23,42,0.18)] space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold text-white flex items-center gap-2.5 m-0">
-              <History className="w-5 h-5 text-emerald-400" />
+              <History className="w-5 h-5 text-[#4DB6AC]" />
               Wash Event Audit Log
             </h2>
-            <p className="text-sm text-slate-400 mt-1 mb-0">
+            <p className="text-sm text-slate-300 mt-1 mb-0">
               Recorded array cleanings and soiling baseline resets
             </p>
           </div>
           <button
             type="button"
-            className="text-sm px-4 py-2"
+            className="bg-white/10 hover:bg-white/15 border border-white/15 text-white rounded-xl text-sm font-medium px-4 py-2 inline-flex items-center gap-2 transition-colors"
             disabled={!rows.length}
             onClick={() => exportAudit(rows, site, demo)}
           >
@@ -361,11 +383,15 @@ export function InvertersWashLogTab({ history, site, demo, status, manualLogs, o
               </thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.id}>
-                    <td className="font-kpi">{r.cleaned_at.replace("T", " ")}</td>
-                    <td className="font-kpi green font-semibold">{r.reset}%</td>
+                  <tr key={r.id} className="hover:bg-white/[0.04] transition-colors">
+                    <td className="font-kpi text-slate-200">{r.cleaned_at.replace("T", " ")}</td>
+                    <td>
+                      <span className="font-kpi inline-block px-2.5 py-0.5 rounded-full bg-[#4DB6AC]/15 text-[#80CBC4] text-xs font-semibold">
+                        {r.reset}%
+                      </span>
+                    </td>
                     <td className="font-kpi">{money(r.loss, 2)}</td>
-                    <td>{r.notes}</td>
+                    <td className="text-slate-200">{r.notes}</td>
                     {!demo && onDeleteWash && (
                       <td className="text-right">
                         {confirmDeleteId === r.id ? (
@@ -414,11 +440,11 @@ export function InvertersWashLogTab({ history, site, demo, status, manualLogs, o
             </table>
           </div>
         ) : (
-          <p className="text-sm text-slate-400 m-0">
+          <p className="text-sm text-slate-300 m-0">
             {history ? "No wash events recorded." : "History unavailable. Sync to retry."}
           </p>
         )}
-          </section>
+          </FloatingTiltCard>
         </ScrollRevealCard>
       </div>
     </div>
