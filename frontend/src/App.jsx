@@ -13,11 +13,12 @@ import {
   CheckCircle2,
   Droplets,
   RefreshCw,
+  Sun,
 } from "lucide-react";
 import { utility, profiles, project, hourly, fmt } from "./economics";
 import { OverviewBento, ForecastChartCard } from "./Charts";
 import { ForecastRoiCard, InvertersWashLogTab, PlantSettingsTab } from "./Operations";
-import { Login, SolarCleanLogo } from "./Login";
+import { Login } from "./Login";
 import { SolarBootSequence } from "./SolarBootSequence";
 import { ScrollProgressBar } from "./ScrollReveal";
 import { useScrollProgressAndParallax } from "./useScrollProgress";
@@ -133,114 +134,78 @@ async function loadFleetAndSite([target, systemProfile, token]) {
 }
 
 function TopNav({
-  data,
   activeTab,
   onSelectTab,
-  selectedSite,
-  onSelectSite,
   onSync,
   busy,
   onSignOut,
-  error,
-  scrolled = false,
 }) {
-  const plantOptions =
-    data?.plants?.length > 0
-      ? data.plants.map((p) => ({
-          id: p.plant_id,
-          label:
-            p.plant_id === utility
-              ? "Jodhpur 3 MW Utility Plant"
-              : p.site_name || p.plant_id,
-        }))
-      : (data?.fleet?.sites ?? []).map((s) => ({
-          id: s.site_id,
-          label: s.site_id === utility ? "Jodhpur 3 MW Utility Plant" : s.site_id,
-        }));
-
   return (
-    <header className={`bento-topbar ${scrolled ? "scrolled" : ""}`}>
-      <div
-        className={`max-w-7xl mx-auto px-4 lg:px-6 flex items-center justify-between gap-3 lg:gap-4 xl:gap-8 transition-all duration-300 ${
-          scrolled ? "h-16" : "h-20"
-        }`}
-      >
-        {/* Left: Two-Line Brand + Compact Plant Selector */}
-        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 md:shrink-0">
-          <div className="shrink-0">
-            <SolarCleanLogo variant="coral" />
-          </div>
-          <div className="flex flex-col justify-center min-w-0">
-            <span className="text-base font-bold tracking-tight text-white leading-tight whitespace-nowrap">
-              SolarClean <b className="text-[#F27457]">AI</b>
-            </span>
-            {plantOptions.length > 0 && (
-              <label className="bento-plant-select-wrap mt-1 max-w-full">
-                <span
-                  className={
-                    "w-2 h-2 rounded-full shrink-0 " +
-                    (error || data?.demo ? "bg-[#F27457]" : "bg-emerald-400")
-                  }
-                  aria-hidden="true"
-                />
-                <select
-                  aria-label="Select plant"
-                  className="bento-plant-select"
-                  value={data?.site ?? selectedSite}
-                  onChange={(e) => onSelectSite(e.target.value)}
-                >
-                  {plantOptions.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-          </div>
+    <header className="sticky top-0 z-40 flex justify-center pointer-events-none">
+      <div className="dynamic-island-nav pointer-events-auto mx-auto w-fit max-w-[95vw] bg-[#0B0D12]/95 backdrop-blur-xl text-white rounded-b-2xl px-4 py-2.5 shadow-[0_12px_32px_rgba(0,0,0,0.28)] border-x border-b border-white/10 flex items-center gap-3 sm:gap-5">
+        {/* Left: Brand Mark */}
+        <div className="flex items-center gap-2 shrink-0">
+          <span
+            className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#F27457] to-[#2B63D9] flex items-center justify-center shrink-0"
+            aria-hidden="true"
+          >
+            <Sun className="w-4 h-4 text-white" />
+          </span>
+          <span className="font-semibold text-sm tracking-tight text-white whitespace-nowrap">
+            SolarClean AI
+          </span>
         </div>
 
-        {/* Center: Frosted Glass Pill Container for 4 Navigation Tabs */}
-        <nav className="hidden md:flex items-center gap-1 shrink-0 bento-nav-pill-wrap" aria-label="Dashboard sections">
+        {/* Center: Clean Inline Tab Links */}
+        <nav
+          className="flex items-center gap-3 sm:gap-4 overflow-x-auto no-scrollbar min-w-0"
+          aria-label="Dashboard sections"
+        >
           {TABS.map((tab) => {
-            const Icon = tab.icon;
             const active = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
                 type="button"
                 aria-current={active ? "page" : undefined}
-                className={"bento-nav-tab whitespace-nowrap " + (active ? "active" : "")}
+                className={`relative border-0 bg-transparent px-1 py-1 text-xs sm:text-sm font-medium whitespace-nowrap transition-colors ${
+                  active ? "text-white" : "text-white/60 hover:text-white"
+                }`}
                 onClick={() => onSelectTab(tab.id)}
               >
-                <Icon className="w-4 h-4 shrink-0" />
                 <span>{tab.label}</span>
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute left-1/2 -bottom-0.5 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-[#F27457]"
+                  />
+                )}
               </button>
             );
           })}
         </nav>
 
-        {/* Right: Minimal Utility Actions (Sync Icon + Sign Out) */}
-        <div className="flex items-center gap-2 lg:gap-3 shrink-0">
+        {/* Right: High-Contrast White Sync Pill + Subtle Sign Out */}
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            className="bento-top-btn p-2"
+            className="bg-white text-[#0B0D12] hover:bg-slate-100 font-semibold text-xs px-3.5 py-1.5 rounded-lg shadow-sm border-0 inline-flex items-center gap-1.5 whitespace-nowrap"
             aria-label="Sync telemetry"
-            title="Sync telemetry"
             onClick={onSync}
             disabled={busy}
           >
-            <RefreshCw className={`w-4 h-4 ${busy ? "animate-spin" : ""}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${busy ? "animate-spin" : ""}`} />
+            <span>Sync</span>
           </button>
 
           <button
             type="button"
-            className="bento-top-btn whitespace-nowrap"
+            className="bg-transparent border-0 text-white/65 hover:text-white p-1.5 rounded-lg hover:bg-white/10"
             onClick={onSignOut}
+            title="Sign Out"
             aria-label="Sign Out"
           >
-            <LogOut className="w-3.5 h-3.5 shrink-0" />
-            <span>Sign Out</span>
+            <LogOut className="w-4 h-4" />
           </button>
         </div>
       </div>

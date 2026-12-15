@@ -2669,6 +2669,34 @@ main.wrap {
   }
 }
 
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.dynamic-island-nav {
+  position: relative;
+}
+.dynamic-island-nav::before,
+.dynamic-island-nav::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+}
+.dynamic-island-nav::before {
+  left: -14px;
+  background: radial-gradient(circle at 0 100%, transparent 13.5px, rgba(11, 13, 18, 0.95) 14px);
+}
+.dynamic-island-nav::after {
+  right: -14px;
+  background: radial-gradient(circle at 100% 100%, transparent 13.5px, rgba(11, 13, 18, 0.95) 14px);
+}
+
 /* =========================================================
    Tab 3 Ambient Solar Farm Backdrop (GPU Pan & Zoom)
    ========================================================= */
