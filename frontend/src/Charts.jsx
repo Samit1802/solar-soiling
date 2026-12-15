@@ -255,9 +255,6 @@ export function OverviewBento({
 
   return (
     <div className="overview-hero-stage">
-      {/* Atmospheric Layers: Tidewell fluted glass + Fernwood dot-matrix + Northline vertical aurora */}
-      <div className="overview-fluted" aria-hidden="true" />
-      <div className="overview-dots" aria-hidden="true" />
       <div className="overview-aurora" aria-hidden="true" />
 
       <div className="relative z-10">
