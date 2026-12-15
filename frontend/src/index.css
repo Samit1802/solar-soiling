@@ -2370,9 +2370,9 @@ main.wrap {
   display: grid;
   grid-template-columns: repeat(14, minmax(0, 1fr));
   align-items: end;
-  gap: 5px;
-  height: 92px;
-  padding: 6px 2px 0;
+  gap: 4px;
+  height: 96px;
+  padding: 8px 0 0;
 }
 .bento-vbar {
   padding: 0;
@@ -2709,10 +2709,9 @@ main.wrap {
 .overview-hero-stage {
   position: relative;
   border-radius: 24px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   background: rgba(30, 41, 59, 0.24);
   overflow: hidden;
-  box-shadow: 0 24px 60px -30px rgba(15, 23, 42, 0.55);
 }
 .overview-fluted {
   position: absolute;
@@ -2749,15 +2748,14 @@ main.wrap {
   border-radius: 16px;
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  box-shadow: 0 18px 42px -24px rgba(15, 23, 42, 0.55);
-  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
+  transition: border-color 0.2s ease;
 }
 .overview-fan-card:hover {
   border-color: rgba(255, 255, 255, 0.28);
 }
 .overview-fan-center {
-  background: rgba(30, 41, 59, 0.74);
-  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(30, 41, 59, 0.72);
+  border-color: rgba(255, 255, 255, 0.2);
 }
 .overview-editorial-accent {
   font-family: "Instrument Serif", Georgia, "Times New Roman", serif;
@@ -2780,18 +2778,15 @@ main.wrap {
   gap: 8px;
   border-radius: 9999px;
   border: 0;
-  padding: 11px 24px;
-  font-size: 13.5px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  padding: 12px 24px;
+  font-size: 14px;
+  font-weight: 600;
   color: #ffffff;
   background: #f27457;
-  box-shadow: 0 10px 24px -10px rgba(242, 116, 87, 0.55);
-  transition: background 0.2s ease, transform 0.2s ease;
+  transition: background 0.2s ease;
 }
 .overview-cta-primary:hover:not(:disabled) {
   background: #e06346;
-  transform: translateY(-1px);
   filter: none;
 }
 .overview-cta-secondary {
@@ -2799,19 +2794,19 @@ main.wrap {
   align-items: center;
   gap: 8px;
   border-radius: 9999px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  padding: 11px 22px;
-  font-size: 13.5px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  padding: 12px 24px;
+  font-size: 14px;
   font-weight: 600;
   color: #ffffff;
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.1);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   transition: background 0.2s ease, border-color 0.2s ease;
 }
 .overview-cta-secondary:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.15);
+  border-color: rgba(255, 255, 255, 0.28);
   filter: none;
 }
 
