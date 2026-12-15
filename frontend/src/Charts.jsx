@@ -317,7 +317,7 @@ export function OverviewBento({
                   reaching the grid.
                 </span>
               </h1>
-              <p className="mt-4 mb-0 text-sm sm:text-base text-slate-200/90 max-w-lg mx-auto leading-relaxed">
+              <p className="mt-4 mb-0 text-sm sm:text-base text-white/85 max-w-lg mx-auto leading-relaxed">
                 Live clean-sky digital twin &amp; XGBoost soiling analytics &mdash;{" "}
                 <span className="text-white font-semibold">{daysSinceWash} days</span>{" "}
                 since last array wash.
@@ -340,7 +340,7 @@ export function OverviewBento({
                     onClick={onOpenForecast}
                   >
                     <span>14-Day Forecast</span>
-                    <ArrowRight className="w-4 h-4 text-[#F27457]" />
+                    <ArrowRight className="w-4 h-4 text-white" />
                   </button>
                 )}
               </div>
