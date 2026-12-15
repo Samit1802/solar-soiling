@@ -746,7 +746,7 @@ export function ForecastChartCard({ daily, plan, forecast, status, hours }) {
   });
 
   return (
-    <section className="bento-card p-6 space-y-6">
+    <section className="bg-[#0F172A]/55 backdrop-blur-xl border border-white/15 rounded-2xl p-6 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-white flex items-center gap-2.5 m-0">

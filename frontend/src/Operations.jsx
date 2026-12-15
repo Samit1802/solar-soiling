@@ -113,7 +113,7 @@ export function ForecastRoiCard({
   }
 
   return (
-    <section className="bento-card p-6 space-y-5">
+    <section className="bg-[#0F172A]/55 backdrop-blur-xl border border-white/15 rounded-2xl p-6 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-white flex items-center gap-2.5 m-0">
@@ -520,7 +520,25 @@ export function PlantSettingsTab({
 
   return (
     <div className="space-y-6">
-      <section className="bento-card p-6 space-y-6">
+      <header className="text-center px-4 pt-2 pb-2">
+        <div className="flex flex-wrap items-center justify-center gap-2 mb-4">
+          <span className="font-kpi inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-white/10 border border-white/15 text-slate-100">
+            Site: {site}
+          </span>
+          <span className="font-kpi inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-white/10 border border-white/15 text-slate-100">
+            Tariff: ₹{fmt(tariff, 1)}/kWh
+          </span>
+        </div>
+        <h1 className="overview-hero-title">
+          Plant calibration &amp;{" "}
+          <span className="overview-editorial-accent">operator alerts.</span>
+        </h1>
+        <p className="mt-3 mb-0 text-sm sm:text-base text-white/85 max-w-2xl mx-auto leading-relaxed">
+          System scale, wash cost economics, Day-1 HSU backfill, and primary O&amp;M contact settings.
+        </p>
+      </header>
+
+      <section className="bg-[#0F172A]/55 backdrop-blur-xl border border-white/15 rounded-2xl p-6 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold text-white flex items-center gap-2.5 m-0">
@@ -657,7 +675,7 @@ export function PlantSettingsTab({
 
       {/* Fleet Site Switcher */}
       {fleet?.sites?.length > 0 && (
-        <section className="bento-card p-6 space-y-4">
+        <section className="bg-[#0F172A]/55 backdrop-blur-xl border border-white/15 rounded-2xl p-6 space-y-4">
           <h2 className="text-lg font-bold text-white flex items-center gap-2.5 m-0">
             <Layers className="w-5 h-5 text-sky-400" />
             Connected Fleet Sites ({fleet.total_sites})
@@ -696,7 +714,7 @@ export function PlantSettingsTab({
       )}
 
       {/* Operator & Alert Contact */}
-      <section className="bg-[#1E293B]/68 backdrop-blur-md border border-white/18 rounded-2xl p-6 space-y-4">
+      <section className="bg-[#0F172A]/55 backdrop-blur-xl border border-white/15 rounded-2xl p-6 space-y-4">
         <div>
           <h2 className="text-lg font-bold text-white m-0">Operator &amp; Alert Contact</h2>
           <p className="text-sm text-slate-300 mt-1 mb-0">

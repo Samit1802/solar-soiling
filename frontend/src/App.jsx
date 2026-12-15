@@ -610,6 +610,24 @@ function Dashboard({
     if (tabId === "forecast") {
       return (
         <div className="space-y-6">
+          <header className="text-center px-4 pt-2 pb-2">
+            <div className="flex flex-wrap items-center justify-center gap-2 mb-4">
+              <span className="font-kpi inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-white/10 border border-white/15 text-slate-100">
+                XGBoost 14-Day Forecaster
+              </span>
+              <span className="font-kpi inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-white/10 border border-white/15 text-slate-100">
+                {site} &bull; {profile.scale >= 600 ? "3 MW" : profile.label}
+              </span>
+            </div>
+            <h1 className="overview-hero-title">
+              14-day soiling &amp;{" "}
+              <span className="overview-editorial-accent">revenue projection.</span>
+            </h1>
+            <p className="mt-3 mb-0 text-sm sm:text-base text-white/85 max-w-2xl mx-auto leading-relaxed">
+              Predictive dust accumulation, clean-sky twin comparison, and net wash ROI optimization.
+            </p>
+          </header>
+
           <ForecastChartCard
             daily={daily}
             plan={plan}
