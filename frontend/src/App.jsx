@@ -21,6 +21,7 @@ import { Login, SolarCleanLogo } from "./Login";
 import { SolarBootSequence } from "./SolarBootSequence";
 import { ScrollProgressBar } from "./ScrollReveal";
 import { useScrollProgressAndParallax } from "./useScrollProgress";
+import { SoffitBackground } from "./SoffitBackground";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "http://127.0.0.1:8000";
 const TOKEN_KEY = "solarclean_jwt";
@@ -908,8 +909,8 @@ export default function App() {
 
   return (
     <div className="bento-app-shell relative">
+      <SoffitBackground />
       <ScrollProgressBar progress={progress} />
-      <div className="bento-parallax-glow" aria-hidden="true" />
       {showPlantSyncOverlay && (
         <SolarBootSequence
           waitingForData={!data && !error}
@@ -942,7 +943,7 @@ export default function App() {
         scrolled={scrolled}
       />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-24 md:pb-8">
+      <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-24 md:pb-8">
         <ConnectPlantDialog
           dialogRef={connectDialog}
           onConnected={(newPlantId, profKey) => {
