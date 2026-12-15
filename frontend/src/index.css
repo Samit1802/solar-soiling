@@ -21,7 +21,9 @@ pre {font-family:inherit;}
 }
 body {
   margin: 0;
-  background: var(--bg);
+  background:
+    radial-gradient(circle at 88% 22%, rgba(200, 216, 255, 0.24) 0%, transparent 52%),
+    linear-gradient(135deg, #2b63d9 0%, #2251b8 55%, #1c4196 100%);
   color: var(--text);
   font:
     14px/1.5 "Plus Jakarta Sans",
@@ -2073,7 +2075,10 @@ main.wrap {
    ========================================== */
 .bento-app-shell {
   min-height: 100vh;
-  background: linear-gradient(180deg, #2b63d9 0%, #2251b8 52%, #1c4196 100%);
+  width: 100%;
+  background:
+    radial-gradient(circle at 88% 22%, rgba(200, 216, 255, 0.24) 0%, transparent 52%),
+    linear-gradient(135deg, #2b63d9 0%, #2251b8 55%, #1c4196 100%);
   color: #f8fafc;
 }
 .bento-topbar {
