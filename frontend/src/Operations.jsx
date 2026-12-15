@@ -523,10 +523,10 @@ export function PlantSettingsTab({
       <header className="text-center px-4 pt-2 pb-2">
         <div className="flex flex-wrap items-center justify-center gap-2 mb-4">
           <span className="font-kpi inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-white/10 border border-white/15 text-slate-100">
-            Site: {site}
+            Site: {site ?? "utility_3mw_plant_01"}
           </span>
           <span className="font-kpi inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-white/10 border border-white/15 text-slate-100">
-            Tariff: ₹{fmt(tariff, 1)}/kWh
+            Tariff: ₹{fmt(tariff ?? 6.5, 1)}/kWh
           </span>
         </div>
         <h1 className="overview-hero-title">

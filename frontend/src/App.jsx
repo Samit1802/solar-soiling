@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Component, useEffect, useRef, useState } from "react";
 import useSWR from "swr";
 import {
   LayoutDashboard,
@@ -41,6 +41,41 @@ const TABS = [
   { id: "inverters", label: "Inverters & Wash Log", mobileLabel: "Inverters", icon: Cpu },
   { id: "settings", label: "Plant Settings", mobileLabel: "Settings", icon: Settings },
 ];
+
+class TabErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, message: "" };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { hasError: true, message: error?.message || "Unexpected rendering error." };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <section
+          role="alert"
+          className="bg-[#0F172A]/55 backdrop-blur-xl border border-white/15 rounded-2xl p-6 text-sm text-slate-200 flex flex-wrap items-center justify-between gap-4"
+        >
+          <div className="flex items-center gap-2.5">
+            <AlertTriangle className="w-5 h-5 text-[#F27457] shrink-0" />
+            <span>Unable to render this view: {this.state.message}</span>
+          </div>
+          <button
+            type="button"
+            className="px-4 py-2 rounded-xl bg-[#F27457] text-white font-semibold text-xs border-0"
+            onClick={() => this.setState({ hasError: false, message: "" })}
+          >
+            Retry
+          </button>
+        </section>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 class UnauthorizedError extends Error {}
 
@@ -683,6 +718,8 @@ function Dashboard({
           profile={profile}
           valid={valid}
           changed={changed}
+          cost={valid ? cost : profile.cost}
+          tariff={valid ? tariff : 6.5}
           status={status}
           fleet={fleet}
           choose={choose}
@@ -741,7 +778,9 @@ function Dashboard({
             if (tabTransition) setTabTransition(null);
           }}
         >
-          {renderTabContent(activeTab)}
+          <TabErrorBoundary key={activeTab}>
+            {renderTabContent(activeTab)}
+          </TabErrorBoundary>
         </div>
       </div>
     </div>
