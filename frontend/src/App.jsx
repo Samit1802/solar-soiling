@@ -141,8 +141,8 @@ function TopNav({
   onSignOut,
 }) {
   return (
-    <header className="sticky top-0 z-40 flex justify-center pointer-events-none">
-      <div className="dynamic-island-nav pointer-events-auto mx-auto w-fit max-w-[95vw] bg-[#0B0D12]/95 backdrop-blur-xl text-white rounded-b-2xl px-4 py-2.5 shadow-[0_12px_32px_rgba(0,0,0,0.28)] border-x border-b border-white/10 flex items-center gap-3 sm:gap-5">
+    <header className="bg-transparent border-none shadow-none w-full flex justify-center sticky top-0 z-40 pointer-events-none">
+      <div className="dynamic-island-nav pointer-events-auto inline-flex w-fit max-w-[95vw] items-center gap-3 sm:gap-5 bg-[#0B0D12] text-white rounded-b-2xl px-4 py-2.5 border-x border-b border-white/12 shadow-[0_10px_28px_rgba(0,0,0,0.3)]">
         {/* Left: Brand Mark */}
         <div className="flex items-center gap-2 shrink-0">
           <span
@@ -189,7 +189,7 @@ function TopNav({
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            className="bg-white text-[#0B0D12] hover:bg-slate-100 font-semibold text-xs px-3.5 py-1.5 rounded-lg shadow-sm border-0 inline-flex items-center gap-1.5 whitespace-nowrap"
+            className="bg-white text-[#0B0D12] hover:bg-slate-100 font-semibold text-xs px-3 py-1.5 rounded-lg shadow-sm border-0 inline-flex items-center gap-1.5 whitespace-nowrap"
             aria-label="Sync telemetry"
             onClick={onSync}
             disabled={busy}
