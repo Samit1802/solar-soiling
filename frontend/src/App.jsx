@@ -13,12 +13,11 @@ import {
   CheckCircle2,
   Droplets,
   RefreshCw,
-  Sun,
 } from "lucide-react";
 import { utility, profiles, project, hourly, fmt } from "./economics";
 import { OverviewBento, ForecastChartCard } from "./Charts";
 import { ForecastRoiCard, InvertersWashLogTab, PlantSettingsTab } from "./Operations";
-import { Login } from "./Login";
+import { Login, SolarCleanLogo } from "./Login";
 import { SolarBootSequence } from "./SolarBootSequence";
 import { ScrollProgressBar } from "./ScrollReveal";
 import { useScrollProgressAndParallax } from "./useScrollProgress";
@@ -180,13 +179,10 @@ function TopNav({
       <div className="dynamic-island-nav pointer-events-auto inline-flex w-fit max-w-[95vw] items-center gap-2.5 sm:gap-3.5 bg-[#0B0D12] text-white rounded-b-2xl px-3 py-1.5 border-x border-b border-white/12 shadow-[0_10px_28px_rgba(0,0,0,0.3)]">
         {/* Left: Brand Mark */}
         <div className="flex items-center gap-2 shrink-0">
-          <span
-            className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#F27457] to-[#2B63D9] flex items-center justify-center shrink-0"
-            aria-hidden="true"
-          >
-            <Sun className="w-4 h-4 text-white" />
+          <SolarCleanLogo width={30} height={30} />
+          <span className="da-brand">
+            SolarClean <span className="da-brand-ai">AI</span>
           </span>
-          <span className="da-brand">SolarClean AI</span>
         </div>
 
         {/* Center: Clean Inline Tab Links */}
