@@ -228,6 +228,16 @@ export function OverviewBento({
   const pm10MarkerPct = Math.min(96, Math.max(4, (pm10Now / 200) * 100));
 
   const rows14 = (plan?.rows || []).slice(0, 14);
+  const highestProjectedSoiling = Math.max(
+    0,
+    soilingPct,
+    ...rows14.map((r) => Number(r.predicted_soiling_pct || 0)),
+  );
+  const maxScalePct = Math.max(highestProjectedSoiling * 1.2, 15);
+  const thresholdBottomPct = (9 / maxScalePct) * 100;
+  const washIdx = plan?.date
+    ? Math.max(0, rows14.findIndex((x) => x.date === plan.date))
+    : 0;
   const rangeLabel =
     rows14.length >= 2
       ? `${day(rows14[0].date)} – ${day(rows14[rows14.length - 1].date)}`
@@ -453,66 +463,64 @@ export function OverviewBento({
                 <span className="font-mono text-[11px] text-[#141619]/75">{rangeLabel}</span>
               </div>
 
-              <div className="my-3">
-                <div className="relative h-28">
-                  {/* 9% soiling threshold line (9 / 15 = 60% from bottom) */}
+              <div className="my-3 pt-6">
+                <div className="relative h-32">
+                  {/* Current soiling pill badge above Bar 1 */}
+                  <div
+                    className="pointer-events-none absolute left-0 -top-6 z-20"
+                    aria-hidden="true"
+                  >
+                    <span className="bg-[#141619] text-white font-mono text-[10px] font-semibold px-2 py-0.5 rounded shadow whitespace-nowrap">
+                      {fmt(soilingPct, 2)}% (Current)
+                    </span>
+                  </div>
+
+                  {/* 9% soiling threshold line */}
                   <div
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-x-0 z-10"
-                    style={{ bottom: "60%" }}
+                    style={{ bottom: `${thresholdBottomPct}%` }}
                   >
                     <div className="border-t border-dashed border-[#141619]/35 w-full relative">
-                      <span className="font-mono text-[10px] text-[#141619]/70 absolute top-[-14px] left-0">
-                        9% threshold
-                      </span>
+                      <div className="flex items-center justify-between gap-2 absolute inset-x-0 bottom-1">
+                        <span className="bg-[#141619]/85 text-white font-mono text-[10px] px-1.5 py-0.5 rounded whitespace-nowrap">
+                          9% threshold (Action line)
+                        </span>
+                        {soilingPct > 9 && (
+                          <span className="bg-[#141619]/85 text-[#F5B942] font-mono text-[10px] px-1.5 py-0.5 rounded whitespace-nowrap">
+                            CRITICAL: +{(soilingPct - 9).toFixed(2)}% above threshold
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
 
                   <div
-                    className="h-28 grid grid-cols-14 gap-2 items-end"
+                    className="h-32 grid gap-1.5 items-end"
+                    style={{ gridTemplateColumns: "repeat(14, minmax(0, 1fr))" }}
                     role="list"
                     aria-label="14-day dust build bars"
                   >
                     {rows14.map((r, idx) => {
-                      const washIdx = plan?.date
-                        ? Math.max(0, rows14.findIndex((x) => x.date === plan.date))
-                        : 0;
                       const isWash = idx === washIdx;
                       const isRain = Number(r.forecast_rain_mm || 0) >= 5.0;
-                      const rawPct = Number(r.predicted_soiling_pct || 0);
-                      const hasNaturalClimb =
-                        rows14.length > 1 &&
-                        Number(rows14[0]?.predicted_soiling_pct || 0) < 5 &&
-                        Number(rows14[rows14.length - 1]?.predicted_soiling_pct || 0) >
-                          Number(rows14[0]?.predicted_soiling_pct || 0) + 2;
-
-                      let displayPct = rawPct;
-                      if (!hasNaturalClimb) {
-                        const stepsAfterWash = Math.max(0, idx - washIdx);
-                        displayPct = isWash
-                          ? 1.5
-                          : isRain
-                            ? Math.max(2.0, 1.5 + stepsAfterWash * 1.15 - 0.8)
-                            : Math.min(14.2, 1.5 + stepsAfterWash * 1.02);
-                      }
+                      const daySoiling = Number(r.predicted_soiling_pct || 0);
                       const heightPct = Math.min(
                         100,
-                        Math.max(11, Math.round((displayPct / 15.0) * 100)),
+                        Math.max(6, (daySoiling / maxScalePct) * 100),
                       );
                       const barBg = isWash
                         ? "#141619"
                         : isRain
                           ? "#2563EB"
-                          : idx < 5
-                            ? "rgba(20, 22, 25, 0.60)"
-                            : "rgba(20, 22, 25, 0.65)";
+                          : "rgba(20, 22, 25, 0.60)";
 
                       return (
                         <button
                           key={r.date}
                           type="button"
                           role="listitem"
-                          className="h-28 w-full flex items-end cursor-pointer group"
+                          className="h-32 w-full flex items-end cursor-pointer group"
                           style={{
                             display: "flex",
                             alignItems: "flex-end",
@@ -531,19 +539,13 @@ export function OverviewBento({
                           aria-label={`${day(r.date, true)}: ${fmt(r.predicted_soiling_pct, 2)}% soiling, ${r.forecast_rain_mm}mm rain`}
                         >
                           <span
-                            style={
-                              isWash
-                                ? { backgroundColor: barBg }
-                                : { height: `${heightPct}%`, backgroundColor: barBg }
-                            }
+                            style={{ height: `${heightPct}%`, backgroundColor: barBg }}
                             className={
                               isWash
-                                ? "bg-[#141619] h-3.5 w-full rounded-t-sm transition-colors"
+                                ? "bg-[#141619] w-full rounded-t-sm transition-colors"
                                 : isRain
                                   ? "bg-[#2563EB] w-full rounded-t-sm transition-colors"
-                                  : idx < 5
-                                    ? "bg-[#141619]/60 group-hover:bg-[#141619]/80 w-full rounded-t-sm transition-colors"
-                                    : "bg-[#141619]/65 group-hover:bg-[#141619]/85 w-full rounded-t-sm transition-colors"
+                                  : "bg-[#141619]/60 group-hover:bg-[#141619]/80 w-full rounded-t-sm transition-colors"
                             }
                           />
                         </button>
@@ -553,7 +555,11 @@ export function OverviewBento({
                 </div>
 
                 {/* Aligned day numbers */}
-                <div className="grid grid-cols-14 gap-2 mt-1.5" aria-hidden="true">
+                <div
+                  className="grid gap-1.5 mt-1.5"
+                  style={{ gridTemplateColumns: "repeat(14, minmax(0, 1fr))" }}
+                  aria-hidden="true"
+                >
                   {rows14.map((r) => (
                     <span
                       key={`day-${r.date}`}
@@ -579,18 +585,18 @@ export function OverviewBento({
                     </span>
                   </div>
                 ) : (
-                  <div className="flex flex-wrap items-center gap-5 text-[11px] font-semibold text-[#141619]/80">
-                    <span className="flex items-center gap-1.5 text-[#141619]/80">
-                      <span className="w-2.5 h-2.5 rounded-full bg-[#141619]/55 inline-block" />
+                  <div className="flex flex-wrap items-center gap-5 text-[11px] font-semibold text-[#141619]/85">
+                    <span className="flex items-center gap-1.5 text-[#141619]/85">
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#141619]/60 inline-block" />
                       Dust build
                     </span>
-                    <span className="flex items-center gap-1.5 text-[#141619]/80">
+                    <span className="flex items-center gap-1.5 text-[#141619]/85">
                       <span className="w-2.5 h-2.5 rounded-full bg-[#2563EB] inline-block" />
                       Rain &ge; 5 mm
                     </span>
-                    <span className="flex items-center gap-1.5 text-[#141619]/80">
+                    <span className="flex items-center gap-1.5 text-[#141619]/85">
                       <span className="w-2.5 h-2.5 rounded-full bg-[#141619] inline-block" />
-                      Wash day
+                      Wash day (Today: {fmt(soilingPct, 2)}%)
                     </span>
                   </div>
                 )}
