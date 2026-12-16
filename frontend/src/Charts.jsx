@@ -454,7 +454,7 @@ export function OverviewBento({
               </div>
 
               <div className="my-3">
-                <div className="relative h-32">
+                <div className="relative h-28">
                   {/* 9% soiling threshold line (9 / 15 = 60% from bottom) */}
                   <div
                     aria-hidden="true"
@@ -469,7 +469,7 @@ export function OverviewBento({
                   </div>
 
                   <div
-                    className="h-32 grid grid-cols-14 gap-1.5 items-end"
+                    className="h-28 grid grid-cols-14 gap-2 items-end"
                     role="list"
                     aria-label="14-day dust build bars"
                   >
@@ -512,8 +512,12 @@ export function OverviewBento({
                           key={r.date}
                           type="button"
                           role="listitem"
-                          className="h-32 w-full flex items-end cursor-pointer group"
+                          className="h-28 w-full flex items-end cursor-pointer group"
                           style={{
+                            display: "flex",
+                            alignItems: "flex-end",
+                            height: "100%",
+                            width: "100%",
                             backgroundColor: "transparent",
                             border: "none",
                             padding: 0,
@@ -549,7 +553,7 @@ export function OverviewBento({
                 </div>
 
                 {/* Aligned day numbers */}
-                <div className="grid grid-cols-14 gap-1.5 mt-1.5" aria-hidden="true">
+                <div className="grid grid-cols-14 gap-2 mt-1.5" aria-hidden="true">
                   {rows14.map((r) => (
                     <span
                       key={`day-${r.date}`}
@@ -575,16 +579,16 @@ export function OverviewBento({
                     </span>
                   </div>
                 ) : (
-                  <div className="flex flex-wrap items-center gap-5 text-[11px] font-semibold">
-                    <span className="flex items-center gap-1.5 text-[#141619]/55">
+                  <div className="flex flex-wrap items-center gap-5 text-[11px] font-semibold text-[#141619]/80">
+                    <span className="flex items-center gap-1.5 text-[#141619]/80">
                       <span className="w-2.5 h-2.5 rounded-full bg-[#141619]/55 inline-block" />
                       Dust build
                     </span>
-                    <span className="flex items-center gap-1.5 text-[#2563EB]">
+                    <span className="flex items-center gap-1.5 text-[#141619]/80">
                       <span className="w-2.5 h-2.5 rounded-full bg-[#2563EB] inline-block" />
                       Rain &ge; 5 mm
                     </span>
-                    <span className="flex items-center gap-1.5 text-[#141619]">
+                    <span className="flex items-center gap-1.5 text-[#141619]/80">
                       <span className="w-2.5 h-2.5 rounded-full bg-[#141619] inline-block" />
                       Wash day
                     </span>
