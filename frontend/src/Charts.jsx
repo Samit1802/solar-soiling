@@ -420,7 +420,10 @@ export function OverviewBento({
                   </div>
                 </div>
 
-                <p className="text-[#141619]/85 font-medium text-xs leading-relaxed mt-3 mb-0">
+                <p
+                  className="text-[#141619]/85 font-medium text-xs leading-relaxed mt-3 mb-0"
+                  style={{ color: "rgba(20, 22, 25, 0.88)" }}
+                >
                   {plan?.reason ||
                     `Cumulative energy loss exceeds ₹${cost} wash cost with no heavy rain forecast.`}
                 </p>
@@ -452,7 +455,7 @@ export function OverviewBento({
               </div>
 
               <div
-                className="h-24 grid grid-cols-14 gap-2 items-stretch my-3"
+                className="h-32 grid grid-cols-14 gap-1.5 items-stretch my-3"
                 role="list"
                 aria-label="14-day dust build bars"
               >
@@ -468,7 +471,8 @@ export function OverviewBento({
                       key={r.date}
                       type="button"
                       role="listitem"
-                      className="bg-[#141619]/10 rounded-sm h-24 w-full border-0 p-0 flex items-end overflow-hidden cursor-pointer group"
+                      className="rounded-t-md rounded-b-[2px] h-32 w-full border-0 p-0 flex items-end overflow-hidden cursor-pointer group"
+                      style={{ backgroundColor: "transparent" }}
                       onMouseEnter={() => setHoveredBar(idx)}
                       onFocus={() => setHoveredBar(idx)}
                       onMouseLeave={() => setHoveredBar(null)}
@@ -476,7 +480,14 @@ export function OverviewBento({
                       aria-label={`${day(r.date, true)}: ${fmt(r.predicted_soiling_pct, 2)}% soiling, ${r.forecast_rain_mm}mm rain`}
                     >
                       <span
-                        style={{ height: `${fillPct}%` }}
+                        style={{
+                          height: `${fillPct}%`,
+                          backgroundColor: isWash
+                            ? "#141619"
+                            : isRain
+                              ? "#2563EB"
+                              : "rgba(20, 22, 25, 0.35)",
+                        }}
                         className={`w-full rounded-sm transition-colors ${
                           isWash
                             ? "bg-[#141619]"
