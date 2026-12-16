@@ -420,7 +420,7 @@ export function OverviewBento({
                   </div>
                 </div>
 
-                <p className="text-xs text-[#141619]/85 leading-relaxed mt-3 mb-0">
+                <p className="text-[#141619]/85 font-medium text-xs leading-relaxed mt-3 mb-0">
                   {plan?.reason ||
                     `Cumulative energy loss exceeds ₹${cost} wash cost with no heavy rain forecast.`}
                 </p>
@@ -460,7 +460,7 @@ export function OverviewBento({
                   const isWash = plan?.date ? r.date === plan.date : idx === 0;
                   const isRain = Number(r.forecast_rain_mm || 0) >= 5.0;
                   const fillPct = Math.max(
-                    22,
+                    25,
                     Math.round((Number(r.predicted_soiling_pct || 0) / maxBarLoss) * 100),
                   );
                   return (
@@ -468,7 +468,7 @@ export function OverviewBento({
                       key={r.date}
                       type="button"
                       role="listitem"
-                      className="h-full w-full rounded-sm border-0 p-0 bg-transparent flex items-end cursor-pointer group"
+                      className="bg-[#141619]/10 rounded-sm h-24 w-full border-0 p-0 flex items-end overflow-hidden cursor-pointer group"
                       onMouseEnter={() => setHoveredBar(idx)}
                       onFocus={() => setHoveredBar(idx)}
                       onMouseLeave={() => setHoveredBar(null)}
@@ -481,8 +481,8 @@ export function OverviewBento({
                           isWash
                             ? "bg-[#141619]"
                             : isRain
-                              ? "bg-[#2B63D9]"
-                              : "bg-[#141619]/25 group-hover:bg-[#141619]/45"
+                              ? "bg-[#2563EB]"
+                              : "bg-[#141619]/35 group-hover:bg-[#141619]/55"
                         }`}
                       />
                     </button>
