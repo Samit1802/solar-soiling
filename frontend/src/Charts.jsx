@@ -12,17 +12,14 @@ import {
   ReferenceLine,
 } from "recharts";
 import {
-  AlertTriangle,
-  CheckCircle2,
   Zap,
   Wind,
   Activity,
   ArrowRight,
   Droplets,
+  Gauge,
 } from "lucide-react";
 import { day, fmt, money } from "./economics";
-import { FlowBar } from "./FlowBar";
-import { ScrollRevealCard } from "./ScrollReveal";
 
 const energyFmt = (kwh) =>
   kwh >= 1000 ? `${fmt(kwh / 1000, 2)} MWh` : `${fmt(kwh, 1)} kWh`;
@@ -247,6 +244,16 @@ export function OverviewBento({
     washSubhead = `Wash on ${plan.date}`;
   }
 
+  const anomalyCount = Number(s?.filtered_anomalies_count || 0);
+  const qualityFlag = s?.quality_flag || "VALID";
+  const qualityLabel =
+    qualityFlag === "NIGHT_IDLE"
+      ? "Night idle"
+      : qualityFlag === "VALID"
+        ? "Valid"
+        : qualityFlag === "CLOUD_TRANSIENT"
+          ? "Cloud transient"
+          : "Grid trip";
   const baselinePrPct = ((s?.clean_baseline_pr || 0.86) * 100).toFixed(1);
   const commYear = s?.commissioning_year || 2026;
   const lastUpdatedLabel = s?.last_updated ? s.last_updated.replace("T", " ") : "Live";
@@ -378,177 +385,206 @@ export function OverviewBento({
           </div>
         </div>
 
-        {/* C. FULL-WIDTH GOLDEN-AMBER TEAR-OFF WASH TICKET */}
-        <div className="bg-[#F5B942] text-[#141619] px-8 py-6 border-t-2 border-dashed border-[#141619]/30 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-          {/* Left: Next wash window */}
-          <div className="lg:col-span-5 space-y-2">
-            <div className="flex items-center gap-2.5">
-              <span className="text-xs font-medium text-[#141619]/75">Next wash window</span>
-              <span className="border border-[#141619]/60 font-mono text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded">
-                {plan?.date ? "RECOMMENDED" : "MONITOR"}
-              </span>
-            </div>
+        {/* C. PERFORATED GOLDEN-AMBER TEAR-OFF WASH TICKET */}
+        <div className="p-4 sm:p-6 bg-[#141619] border-t border-white/10">
+          <div className="bg-[#F5B942] text-[#141619] rounded-xl relative overflow-hidden flex flex-col lg:flex-row">
+            {/* Left Stub (lg:w-[40%]) */}
+            <div className="lg:w-[40%] p-6 sm:p-7 border-b lg:border-b-0 lg:border-r border-dashed border-[#141619]/30 relative flex flex-col justify-between">
+              {/* Top & Bottom Ticket Punch-Out Notches */}
+              <span
+                aria-hidden="true"
+                className="hidden lg:block w-5 h-5 rounded-full bg-[#141619] absolute -right-2.5 -top-2.5"
+              />
+              <span
+                aria-hidden="true"
+                className="hidden lg:block w-5 h-5 rounded-full bg-[#141619] absolute -right-2.5 -bottom-2.5"
+              />
 
-            <div className="flex flex-wrap items-baseline gap-3">
-              <span className="font-kpi text-4xl sm:text-5xl font-extrabold tracking-tight tabular-nums leading-none">
-                {washBigDate}
-              </span>
-              <div className="flex flex-col">
-                <span className="font-semibold text-xs">{washYearDay}</span>
-                <span className="font-mono text-[11px] text-[#141619]/75">{washSubhead}</span>
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#141619]/80">
+                    Next wash window
+                  </span>
+                  <span className="border border-[#141619]/55 font-mono text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded">
+                    {plan?.date ? "RECOMMENDED" : "MONITOR"}
+                  </span>
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-baseline gap-3">
+                  <span className="font-kpi text-4xl sm:text-5xl font-extrabold tracking-tight tabular-nums leading-none">
+                    {washBigDate}
+                  </span>
+                  <div className="flex flex-col">
+                    <span className="text-xs font-bold">{washYearDay}</span>
+                    <span className="font-mono text-[11px] text-[#141619]/75">{washSubhead}</span>
+                  </div>
+                </div>
+
+                <p className="text-xs text-[#141619]/85 leading-relaxed mt-3 mb-0">
+                  {plan?.reason ||
+                    `Cumulative energy loss exceeds ₹${cost} wash cost with no heavy rain forecast.`}
+                </p>
+              </div>
+
+              <div className="mt-4 pt-3 border-t border-[#141619]/15 grid grid-cols-2 gap-4">
+                <div>
+                  <div className="text-[11px] font-medium text-[#141619]/75">
+                    Net saving after wash
+                  </div>
+                  <div className="font-mono font-bold text-xl tabular-nums mt-0.5">
+                    {money(plan?.savings || 0)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] font-medium text-[#141619]/75">Wash cost</div>
+                  <div className="font-mono font-bold text-xl tabular-nums mt-0.5">
+                    {money(cost)}
+                  </div>
+                </div>
               </div>
             </div>
-          </div>
 
-          {/* Right: 14-day dust build */}
-          <div className="lg:col-span-7 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[#141619]">14-day dust build</span>
-              <span className="font-mono text-[11px] text-[#141619]/70">{rangeLabel}</span>
-            </div>
+            {/* Right Panel (lg:w-[60%]) */}
+            <div className="lg:w-[60%] p-6 sm:p-7 flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[#141619]">14-day dust build</span>
+                <span className="font-mono text-[11px] text-[#141619]/75">{rangeLabel}</span>
+              </div>
 
-            <div
-              className="grid grid-cols-14 items-end gap-1.5 h-10"
-              role="list"
-              aria-label="14-day dust build bars"
-            >
-              {rows14.map((r, idx) => {
-                const isWash = plan?.date ? r.date === plan.date : idx === 0;
-                const hPct = Math.max(
-                  20,
-                  Math.round((Number(r.predicted_soiling_pct || 0) / maxBarLoss) * 100),
-                );
-                return (
-                  <button
-                    key={r.date}
-                    type="button"
-                    role="listitem"
-                    style={{ height: `${hPct}%` }}
-                    className={`w-full rounded-sm border-0 p-0 transition-colors cursor-pointer ${
-                      isWash
-                        ? "bg-[#141619]"
-                        : "bg-[#141619]/25 hover:bg-[#141619]/50"
-                    }`}
-                    onMouseEnter={() => setHoveredBar(idx)}
-                    onFocus={() => setHoveredBar(idx)}
-                    onMouseLeave={() => setHoveredBar(null)}
-                    onBlur={() => setHoveredBar(null)}
-                    aria-label={`${day(r.date, true)}: ${fmt(r.predicted_soiling_pct, 2)}% soiling`}
-                  />
-                );
-              })}
-            </div>
+              <div
+                className="h-24 grid grid-cols-14 gap-2 items-stretch my-3"
+                role="list"
+                aria-label="14-day dust build bars"
+              >
+                {rows14.map((r, idx) => {
+                  const isWash = plan?.date ? r.date === plan.date : idx === 0;
+                  const isRain = Number(r.forecast_rain_mm || 0) >= 5.0;
+                  const fillPct = Math.max(
+                    22,
+                    Math.round((Number(r.predicted_soiling_pct || 0) / maxBarLoss) * 100),
+                  );
+                  return (
+                    <button
+                      key={r.date}
+                      type="button"
+                      role="listitem"
+                      className="h-full w-full rounded-sm border-0 p-0 bg-transparent flex items-end cursor-pointer group"
+                      onMouseEnter={() => setHoveredBar(idx)}
+                      onFocus={() => setHoveredBar(idx)}
+                      onMouseLeave={() => setHoveredBar(null)}
+                      onBlur={() => setHoveredBar(null)}
+                      aria-label={`${day(r.date, true)}: ${fmt(r.predicted_soiling_pct, 2)}% soiling, ${r.forecast_rain_mm}mm rain`}
+                    >
+                      <span
+                        style={{ height: `${fillPct}%` }}
+                        className={`w-full rounded-sm transition-colors ${
+                          isWash
+                            ? "bg-[#141619]"
+                            : isRain
+                              ? "bg-[#2B63D9]"
+                              : "bg-[#141619]/25 group-hover:bg-[#141619]/45"
+                        }`}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
 
-            <div className="flex items-center justify-between text-[11px] font-mono text-[#141619]/80 min-h-[16px]">
-              {hoveredBar != null && rows14[hoveredBar] ? (
-                <>
-                  <span>{day(rows14[hoveredBar].date, true)}</span>
-                  <span>
-                    {fmt(rows14[hoveredBar].predicted_soiling_pct, 2)}% soiling &bull; Net savings{" "}
-                    {money(plan?.savings || 0)}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <span>Net savings: {money(plan?.savings || 0)}</span>
-                  <span>Wash cost: {money(cost)}</span>
-                </>
-              )}
+              <div className="flex flex-wrap items-center justify-between gap-2 min-h-[20px]">
+                {hoveredBar != null && rows14[hoveredBar] ? (
+                  <div className="w-full flex items-center justify-between text-[11px] font-mono font-semibold text-[#141619]">
+                    <span>{day(rows14[hoveredBar].date, true)}</span>
+                    <span>
+                      {fmt(rows14[hoveredBar].predicted_soiling_pct, 2)}% soiling &bull; Cum. loss{" "}
+                      {money(rows14[hoveredBar].cumulative_loss_inr || plan?.savings || 0)}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-5 text-[11px] font-semibold text-[#141619]/80">
+                    <span className="flex items-center gap-1.5">
+                      <i className="w-2.5 h-2.5 rounded-sm bg-[#141619]/35 inline-block" />
+                      Dust build
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <i className="w-2.5 h-2.5 rounded-sm bg-[#2B63D9] inline-block" />
+                      Rain &ge; 5 mm
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <i className="w-2.5 h-2.5 rounded-sm bg-[#141619] inline-block" />
+                      Wash day
+                    </span>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      {/* PRESERVED 3-COLUMN ENERGY FLOW / AMBIENT PM10 / QUICK-KWH LEDGER ROW */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
-        {/* Column 1: Clean-sky energy flow */}
-        <ScrollRevealCard delay={0} className="h-full">
-          <FloatingTiltCard className="bg-[#141619] border border-white/10 rounded-xl p-6 flex flex-col justify-between gap-4">
-            <div>
-              <div className="flex items-center justify-between gap-2 mb-4">
-                <h2 className="text-sm font-semibold text-white m-0">Clean-sky energy flow</h2>
-                <span className="font-kpi text-xs text-slate-400">{deliveredPct}% grid</span>
-              </div>
-              <FlowBar soilingLossPct={soilingPct} />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 pt-2 border-t border-white/10">
-              <div>
-                <div className="flex items-center gap-1.5 text-xs text-slate-400">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#4DB6AC] shrink-0" />
-                  <span>Delivered 24h</span>
-                </div>
-                <div className="font-kpi text-base font-bold text-[#4DB6AC] mt-1">
-                  {energyFmt(s?.last_24h_actual_kwh)}
-                </div>
-              </div>
-              <div>
-                <div className="flex items-center gap-1.5 text-xs text-slate-400">
-                  <AlertTriangle className="w-3.5 h-3.5 text-[#F27457] shrink-0" />
-                  <span>Lost 24h</span>
-                </div>
-                <div className="font-kpi text-base font-bold text-[#F27457] mt-1">
-                  {fmt(s?.last_24h_lost_kwh, 0)} kWh
-                </div>
-              </div>
-            </div>
-          </FloatingTiltCard>
-        </ScrollRevealCard>
-
-        {/* Column 2: Ambient PM10 */}
-        <ScrollRevealCard delay={80} className="h-full">
-          <FloatingTiltCard className="bg-[#141619] border border-white/10 rounded-xl p-6 flex flex-col justify-between gap-4">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-white m-0">Ambient dust (PM10)</h2>
-              <Wind className="w-4 h-4 text-slate-400" />
-            </div>
-
-            <div>
-              <div className="flex items-baseline gap-1.5">
-                <span className="font-kpi text-3xl font-bold text-white">{fmt(pm10Now, 1)}</span>
-                <span className="text-xs text-slate-400">µg/m³</span>
-              </div>
-              <div className="text-xs text-slate-400 mt-1">
-                Coarse dust <span className="font-kpi text-slate-200">{fmt(dustNow, 0)} µg/m³</span>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <div className="bento-dust-track" aria-hidden="true">
-                <span className="bento-dust-marker" style={{ left: `${pm10MarkerPct}%` }} />
-              </div>
-              <div className="flex justify-between text-[11px] font-mono text-slate-500">
-                <span>Sync: {lastUpdatedLabel}</span>
-                <span>Open-Meteo</span>
-              </div>
-            </div>
-          </FloatingTiltCard>
-        </ScrollRevealCard>
-
-        {/* Column 3: Quick Log Today's kWh */}
-        <ScrollRevealCard delay={160} className="h-full">
-          <FloatingTiltCard className="bg-[#141619] border border-white/10 rounded-xl p-6 flex flex-col justify-between gap-4">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-white m-0 flex items-center gap-1.5">
+        {/* D. DARK 3-COLUMN INSTRUMENT LEDGER */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-white/10 bg-[#141619] border-t border-white/10">
+          {/* Column 1: Clean-sky energy */}
+          <div className="p-6 sm:p-7 flex flex-col justify-between gap-4">
+            <div className="space-y-4">
+              <div className="flex items-center gap-2">
                 <Zap className="w-4 h-4 text-[#F5B942]" />
-                Quick Log Today&apos;s kWh
-              </h2>
-              <span className="text-[11px] font-mono text-slate-400">Zero-CSV</span>
+                <h2 className="text-sm font-semibold text-white m-0">Clean-sky energy</h2>
+              </div>
+
+              <div className="space-y-2">
+                <div className="h-3 rounded-full overflow-hidden flex bg-white/10" aria-hidden="true">
+                  <div
+                    className="h-full bg-[#4DB6AC]"
+                    style={{ width: `${deliveredPct}%` }}
+                  />
+                  <div
+                    className="h-full flex-1"
+                    style={{
+                      backgroundImage:
+                        "repeating-linear-gradient(-45deg, #F27457, #F27457 4px, rgba(242,116,87,0.35) 4px, rgba(242,116,87,0.35) 8px)",
+                    }}
+                  />
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-slate-300">
+                  <span className="flex items-center gap-1.5">
+                    <i className="w-2 h-2 rounded-full bg-[#4DB6AC] inline-block" />
+                    Delivered <span className="font-mono">{deliveredPct}%</span>
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <i className="w-2 h-2 rounded-full bg-[#F27457] inline-block" />
+                    Lost to dust <span className="font-mono">{fmt(soilingPct, 2)}%</span>
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-lg bg-white/[0.03] border border-white/10 p-3">
+                  <div className="text-[11px] text-slate-400">Delivered in 24 h</div>
+                  <div className="text-[#4DB6AC] font-mono font-bold text-sm tabular-nums mt-1">
+                    {energyFmt(s?.last_24h_actual_kwh)}
+                  </div>
+                </div>
+                <div className="rounded-lg bg-white/[0.03] border border-white/10 p-3">
+                  <div className="text-[11px] text-slate-400">Lost in 24 h</div>
+                  <div className="text-[#F27457] font-mono font-bold text-sm tabular-nums mt-1">
+                    {fmt(s?.last_24h_lost_kwh, 0)} kWh
+                  </div>
+                </div>
+              </div>
             </div>
 
-            <p className="text-xs text-slate-400 m-0 leading-relaxed">
-              Enter today&apos;s inverter energy from your phone app to recalculate live soiling against the calibrated clean-sky twin.
-            </p>
-
-            <form onSubmit={onSubmitKwh} className="space-y-2">
+            <form onSubmit={onSubmitKwh} className="pt-3 border-t border-white/10 space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-slate-300 font-medium">Quick log today&apos;s kWh</span>
+                <span className="text-[11px] text-slate-500">No CSV needed</span>
+              </div>
               <div className="flex items-center gap-2">
                 <input
                   type="number"
                   min="0"
                   step="any"
                   placeholder="Enter kWh"
-                  aria-label="Quick Log Today's kWh"
-                  className="bento-kwh-input font-kpi"
+                  aria-label="Quick log today's kWh"
+                  className="w-full min-w-0 rounded-lg bg-white/[0.04] border border-white/10 px-3 py-1.5 text-xs text-white font-mono outline-none focus:border-[#F5B942]"
                   value={kwhInput}
                   onChange={(e) => setKwhInput(e.target.value)}
                 />
@@ -570,8 +606,93 @@ export function OverviewBento({
                 </div>
               )}
             </form>
-          </FloatingTiltCard>
-        </ScrollRevealCard>
+          </div>
+
+          {/* Column 2: Airborne dust */}
+          <div className="p-6 sm:p-7 flex flex-col justify-between gap-4">
+            <div className="space-y-4">
+              <div className="flex items-center gap-2">
+                <Wind className="w-4 h-4 text-[#F5B942]" />
+                <h2 className="text-sm font-semibold text-white m-0">Airborne dust</h2>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <span className="text-3xl font-mono font-bold text-white tabular-nums">
+                  {fmt(pm10Now, 1)}
+                </span>
+                <div className="flex flex-col text-[11px] text-slate-400 leading-tight">
+                  <span className="font-mono text-slate-300">µg/m³</span>
+                  <span>PM10 right now</span>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="h-2 rounded-full bg-gradient-to-r from-[#4DB6AC] via-[#F5B942] to-[#F27457] relative">
+                  <span
+                    className="w-3.5 h-3.5 rounded-full bg-white border-2 border-[#141619] absolute top-1/2 -translate-y-1/2 -translate-x-1/2"
+                    style={{ left: `${pm10MarkerPct}%` }}
+                  />
+                </div>
+                <div className="flex justify-between text-[10px] font-mono text-slate-500">
+                  <span>0</span>
+                  <span>100</span>
+                  <span>200+ dust</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-auto pt-3 border-t border-white/10 flex items-center justify-between text-xs">
+              <span className="text-slate-400">Coarse dust settle</span>
+              <span className="font-mono font-semibold text-slate-200">{fmt(dustNow, 0)} µg/m³</span>
+            </div>
+          </div>
+
+          {/* Column 3: Plant readout */}
+          <div className="p-6 sm:p-7 flex flex-col justify-between gap-4">
+            <div className="flex items-center gap-2">
+              <Gauge className="w-4 h-4 text-[#F5B942]" />
+              <h2 className="text-sm font-semibold text-white m-0">Plant readout</h2>
+            </div>
+
+            <div className="divide-y divide-white/10 text-xs flex-1 flex flex-col justify-between">
+              <div className="py-2.5 flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-slate-300 font-medium">Location</div>
+                  <div className="text-[11px] text-slate-500">Jodhpur &middot; 25&deg; tilt</div>
+                </div>
+                <span className="font-mono text-slate-200">26.24&deg;N, 73.02&deg;E</span>
+              </div>
+
+              <div className="py-2.5 flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-slate-300 font-medium">Inverter fleet</div>
+                  <div className="text-[11px] text-slate-500">3,150 kW AC total</div>
+                </div>
+                <span className="font-mono text-slate-200">9 &times; ASW350K-HT</span>
+              </div>
+
+              <div className="py-2.5 flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-slate-300 font-medium">Telemetry quality</div>
+                  <div className="text-[11px] text-slate-500 font-kpi">
+                    {anomalyCount} intervals scrubbed
+                  </div>
+                </div>
+                <span className="border border-[#F5B942]/40 bg-[#F5B942]/10 text-[#F5B942] font-mono text-[11px] px-2.5 py-0.5 rounded-full">
+                  &bull; {qualityLabel}
+                </span>
+              </div>
+
+              <div className="pt-2.5 flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-slate-300 font-medium">Gateway sync</div>
+                  <div className="text-[11px] text-slate-500">Uno Q bridge &middot; Open-Meteo</div>
+                </div>
+                <span className="font-mono text-slate-200">{lastUpdatedLabel}</span>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );
