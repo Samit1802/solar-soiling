@@ -176,7 +176,7 @@ function TopNav({
   onSignOut,
 }) {
   return (
-    <header className="bg-transparent border-none shadow-none w-full flex justify-center sticky top-0 z-40 pointer-events-none">
+    <header className="da-topbar bg-transparent border-none shadow-none w-full flex justify-center sticky top-0 z-40 pointer-events-none">
       <div className="dynamic-island-nav pointer-events-auto inline-flex w-fit max-w-[95vw] items-center gap-2.5 sm:gap-3.5 bg-[#0B0D12] text-white rounded-b-2xl px-3 py-1.5 border-x border-b border-white/12 shadow-[0_10px_28px_rgba(0,0,0,0.3)]">
         {/* Left: Brand Mark */}
         <div className="flex items-center gap-2 shrink-0">
@@ -186,9 +186,7 @@ function TopNav({
           >
             <Sun className="w-4 h-4 text-white" />
           </span>
-          <span className="font-semibold text-sm tracking-tight text-white whitespace-nowrap">
-            SolarClean AI
-          </span>
+          <span className="da-brand">SolarClean AI</span>
         </div>
 
         {/* Center: Clean Inline Tab Links */}
@@ -203,9 +201,7 @@ function TopNav({
                 key={tab.id}
                 type="button"
                 aria-current={active ? "page" : undefined}
-                className={`relative border-0 bg-transparent px-1 py-1 text-xs sm:text-sm font-medium whitespace-nowrap transition-colors ${
-                  active ? "text-white" : "text-white/60 hover:text-white"
-                }`}
+                className={"da-navtab" + (active ? " is-active" : "")}
                 onClick={() => onSelectTab(tab.id)}
               >
                 <span>{tab.label}</span>
@@ -224,7 +220,7 @@ function TopNav({
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            className="bg-white text-[#0B0D12] hover:bg-slate-100 font-semibold text-xs px-2.5 py-1 rounded-lg shadow-sm border-0 inline-flex items-center gap-1.5 whitespace-nowrap"
+            className="da-syncbtn"
             aria-label="Sync telemetry"
             onClick={onSync}
             disabled={busy}
@@ -235,7 +231,7 @@ function TopNav({
 
           <button
             type="button"
-            className="bg-transparent border-0 text-white/65 hover:text-white p-1.5 rounded-lg hover:bg-white/10"
+            className="da-navicon"
             onClick={onSignOut}
             title="Sign Out"
             aria-label="Sign Out"
@@ -644,23 +640,31 @@ function Dashboard({
     }
     if (tabId === "forecast") {
       return (
-        <div className="space-y-6">
-          <header className="text-center px-4 pt-2 pb-2">
-            <div className="flex flex-wrap items-center justify-center gap-2 mb-4">
-              <span className="font-kpi inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-white/10 border border-white/15 text-slate-100">
-                XGBoost 14-Day Forecaster
+        <div className="da-stack">
+          <header className="da-head ov2-rise">
+            <div className="da-head-eyebrow">
+              <span className="ov2-live">
+                <i aria-hidden="true" /> Forecast
               </span>
-              <span className="font-kpi inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-white/10 border border-white/15 text-slate-100">
+              <span className="da-head-eyebrowtext">
                 {site} &bull; {profile.scale >= 600 ? "3 MW" : profile.label}
               </span>
             </div>
-            <h1 className="overview-hero-title">
-              14-day soiling &amp;{" "}
-              <span className="overview-editorial-accent">revenue projection.</span>
+            <h1 className="da-head-title">
+              14-day soiling &amp; <span className="da-grad">revenue projection</span>
             </h1>
-            <p className="mt-3 mb-0 text-sm sm:text-base text-white/85 max-w-2xl mx-auto leading-relaxed">
+            <p className="da-head-sub">
               Predictive dust accumulation, clean-sky twin comparison, and net wash ROI optimization.
             </p>
+            <div className="da-head-chips">
+              <span className="da-chip">
+                <TrendingUp className="w-3.5 h-3.5" />
+                XGBoost 14-day forecaster
+              </span>
+              <span className="da-chip">
+                {site} &bull; {profile.scale >= 600 ? "3 MW utility" : profile.label}
+              </span>
+            </div>
           </header>
 
           <ForecastChartCard

@@ -703,7 +703,7 @@ function ForecastChartTooltip({ active, payload }) {
   const isForecast = r.pred_soiling_pct != null && r.hist_soiling_pct == null;
   const pct = r.pred_soiling_pct ?? r.hist_soiling_pct;
   return (
-    <div className="tip text-sm">
+    <div className="tip da-tip">
       <b>
         {day(r.date, true)} · {isForecast ? "XGBoost Forecast" : "Historical"}
       </b>
@@ -737,7 +737,7 @@ function DiurnalTooltip({ active, payload }) {
   if (!active || !payload?.length) return null;
   const r = payload[0].payload;
   return (
-    <div className="tip text-sm">
+    <div className="tip da-tip">
       <b>
         {day(r.date, true)} {r.time} IST
       </b>
@@ -760,7 +760,7 @@ function DiurnalTooltip({ active, payload }) {
 const axisProps = {
   axisLine: false,
   tickLine: false,
-  tick: { fill: "#94a3b8", fontSize: 13 },
+  tick: { fill: "#8b98a8", fontSize: 12.5 },
 };
 
 export function ForecastChartCard({ daily, plan, forecast, status, hours }) {
@@ -795,20 +795,24 @@ export function ForecastChartCard({ daily, plan, forecast, status, hours }) {
   });
 
   return (
-    <section className="bg-[#0F172A]/55 backdrop-blur-xl border border-white/15 rounded-2xl p-6 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <section className="da-card da-panel">
+      <div className="da-card-head">
         <div>
-          <h2 className="text-lg font-bold text-white flex items-center gap-2.5 m-0">
-            <Activity className="w-5 h-5 text-amber-400" />
-            XGBoost 14-Day Soiling Trajectory
+          <h2 className="da-card-title">
+            <span className="da-iconbox">
+              <Activity className="w-5 h-5" />
+            </span>
+            14-day soiling trajectory
           </h2>
-          <p className="text-sm text-slate-400 mt-1 mb-0">
-            {forecast?.model_source || status?.model_source || "XGBoost Soiling Forecaster"} &bull; Historical accumulation &amp; predicted dust curve
+          <p className="da-card-sub">
+            {forecast?.model_source || status?.model_source || "XGBoost Soiling Forecaster"} · Historical
+            accumulation &amp; predicted dust curve
           </p>
         </div>
         {plan?.date && (
-          <span className="tab-status-pill green">
-            Optimal Wash: {day(plan.date)} (Net +{money(plan.savings)})
+          <span className="ov2-pill ov2-pill-calm">
+            <i aria-hidden="true" />
+            Optimal wash {day(plan.date)} · Net +{money(plan.savings)}
           </span>
         )}
       </div>
@@ -891,17 +895,15 @@ export function ForecastChartCard({ daily, plan, forecast, status, hours }) {
       </div>
 
       {/* Digital Twin Power Curve Toggle */}
-      <div className="pt-4 border-t border-slate-800">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <span className="text-sm font-semibold text-slate-200">
-            24h Digital Twin vs. Actual Inverter Output (kW)
-          </span>
+      <div className="da-divider">
+        <div className="da-subheadrow">
+          <span className="da-subhead">24h digital twin vs. actual inverter output (kW)</span>
           <button
             type="button"
-            className="text-sm px-3 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-300"
+            className="ov2-btn-ghost da-btn-sm"
             onClick={() => setShowPower((v) => !v)}
           >
-            {showPower ? "Hide Power Curve" : "Show Power Curve"}
+            {showPower ? "Hide power curve" : "Show power curve"}
           </button>
         </div>
         {showPower && hours.length > 0 && (

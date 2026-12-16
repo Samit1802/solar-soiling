@@ -1,6 +1,7 @@
-import { lazy, Suspense, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
-  Sparkles,
+  Calculator,
+  CalendarClock,
   Download,
   MessageCircle,
   Copy,
@@ -10,15 +11,13 @@ import {
   AlertTriangle,
   CheckCircle2,
   Cpu,
+  PhoneCall,
   Plus,
   SlidersHorizontal,
   Trash2,
 } from "lucide-react";
 import { fmt, money, day, auditRows, exportAudit, profiles } from "./economics";
 import { ScrollRevealCard } from "./ScrollReveal";
-import { FloatingTiltCard } from "./Charts";
-
-const AmbientSolarBackdrop = lazy(() => import("./AmbientSolarBackdrop"));
 
 const INVERTER_OFFSETS = [
   { id: "INV-01", delta: -0.3 },
@@ -58,14 +57,14 @@ export function ForecastRoiCard({
   const totalBar = Math.max(1, Number(cost || 0) + Math.max(0, recoverable));
   const costRatioPct = Math.min(82, Math.max(14, Math.round((Number(cost || 0) / totalBar) * 100)));
 
-  let roiSummary = "Holding Wash: Projected 14-day dust loss stays below wash cost.";
+  let roiSummary = "Holding wash — projected 14-day dust loss stays below the wash cost.";
   if (plan?.date && netProfit > 0) {
     const refStr = status?.last_updated?.slice(0, 10) || plan.rows?.[0]?.date || plan.date;
     const daysAway = Math.max(
       0,
       Math.round((new Date(plan.date + "T00:00:00") - new Date(refStr + "T00:00:00")) / 86400000),
     );
-    roiSummary = `Highly Recommended: Immediate net gain after ${
+    roiSummary = `Highly recommended — net gain unlocked after ${
       daysAway === 0 ? "today" : `${daysAway} day${daysAway === 1 ? "" : "s"}`
     }.`;
   }
@@ -113,64 +112,58 @@ export function ForecastRoiCard({
   }
 
   return (
-    <section className="bg-[#0F172A]/55 backdrop-blur-xl border border-white/15 rounded-2xl p-6 space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <section className="da-card da-panel">
+      <div className="da-card-head">
         <div>
-          <h2 className="text-lg font-bold text-white flex items-center gap-2.5 m-0">
-            <Sparkles className="w-5 h-5 text-amber-400" />
-            Wash Economic ROI Calculator
+          <h2 className="da-card-title">
+            <span className="da-iconbox">
+              <Calculator className="w-5 h-5" />
+            </span>
+            Wash ROI calculator
           </h2>
-          <p className="text-sm text-slate-400 mt-1 mb-0">
-            14-day wash cost vs. recovered generation revenue
-          </p>
+          <p className="da-card-sub">14-day wash cost vs. recovered generation revenue</p>
         </div>
-        <div className="text-2xl sm:text-3xl font-extrabold text-white">
-          NET PROFIT:{" "}
-          <span className={netProfit >= 0 ? "text-emerald-400" : "text-rose-400"}>
+        <div className="da-roi-net">
+          <span className="da-roi-net-label">Net profit</span>
+          <span className={"da-roi-net-val " + (netProfit >= 0 ? "is-pos" : "is-neg")}>
             {netProfit >= 0 ? "+" : ""}
             {money(netProfit)}
           </span>
         </div>
       </div>
 
-      <div className="space-y-2.5">
-        <div className="flex justify-between items-center text-sm text-slate-200 flex-wrap gap-2">
+      <div className="da-roi-barwrap">
+        <div className="da-roi-amounts">
           <span>
-            Wash Cost: <strong className="text-amber-300">{money(cost)}</strong>
+            Wash cost <b className="da-amber">{money(cost)}</b>
           </span>
           <span>
-            Recovered Revenue: <strong className="text-emerald-300">{money(recoverable)}</strong>
+            Recovered revenue <b className="da-green">{money(recoverable)}</b>
           </span>
         </div>
-        <div className="h-3.5 rounded-full overflow-hidden flex bg-slate-950 gap-1" aria-hidden="true">
-          <div
-            className="bg-gradient-to-r from-amber-500 to-amber-400 rounded-l-full"
-            style={{ width: `${costRatioPct}%` }}
-          />
-          <div className="flex-1 bg-gradient-to-r from-emerald-500 to-emerald-400 rounded-r-full" />
+        <div className="da-roi-bar" aria-hidden="true">
+          <div className="da-roi-cost" style={{ width: `${costRatioPct}%` }} />
+          <div className="da-roi-benefit" />
+        </div>
+        <div className="da-roi-scale" aria-hidden="true">
+          <span>Cost</span>
+          <span>Recovered</span>
         </div>
       </div>
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
-        <div
-          className={`flex items-center gap-2.5 text-sm font-semibold px-4 py-2.5 rounded-xl border ${
-            netProfit > 0
-              ? "bg-emerald-500/15 border-emerald-500/35 text-emerald-300"
-              : "bg-slate-900 border-slate-700 text-slate-300"
-          }`}
-        >
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
+      <div className="da-roi-foot">
+        <div className={"da-verdict " + (netProfit > 0 ? "is-go" : "is-hold")}>
+          <CheckCircle2 className="w-4 h-4" />
           <span>{roiSummary}</span>
         </div>
-
         <button
           type="button"
-          className="whatsapp shrink-0 text-sm px-5 py-2.5"
+          className="da-btn-wa"
           disabled={busy || pending || !valid}
           onClick={sendAlert}
         >
           <MessageCircle className="w-4 h-4" />
-          Send WhatsApp Alert
+          Send WhatsApp alert
         </button>
       </div>
 
@@ -182,7 +175,7 @@ export function ForecastRoiCard({
         }}
       >
         <div className="flex justify-between gap-3">
-          <h2 id="alert-dialog-title">{message.title}</h2>
+          <h2 id="alert-dialog-title" className="da-dialog-title">{message.title}</h2>
           <button
             type="button"
             disabled={pending}
@@ -195,9 +188,10 @@ export function ForecastRoiCard({
         <p className="text-sm">{message.text}</p>
         {message.preview && (
           <>
-            <pre className="text-sm">{message.preview}</pre>
+            <pre className="da-pre">{message.preview}</pre>
             <button
               type="button"
+              className="ov2-btn-ghost da-btn-sm"
               onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(message.preview);
@@ -230,223 +224,227 @@ export function InvertersWashLogTab({ history, site, demo, status, manualLogs, o
   const maxBar = Math.max(8, fleetAvg * 1.4, ...inverters.map((i) => i.pct));
 
   return (
-    <div className="relative">
-      <Suspense fallback={null}>
-        <AmbientSolarBackdrop />
-      </Suspense>
-
-      <div className="relative z-10 space-y-6">
-        {/* Matching Editorial Hero Header */}
-        <header className="text-center px-4 pt-2 pb-2">
-          <div className="flex flex-wrap items-center justify-center gap-2 mb-4">
-            <span className="font-kpi inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-white/10 border border-white/15 text-slate-100">
-              <Cpu className="w-3.5 h-3.5 text-[#F27457]" />
-              6 String Inverters &bull; 500 kW Each
-            </span>
-            <span className="font-kpi inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-white/10 border border-white/15 text-slate-100">
-              Fleet Avg Soiling: {fmt(fleetAvg, 2)}%
-            </span>
-          </div>
-          <h1 className="overview-hero-title">
-            String inverter health &amp;{" "}
-            <span className="overview-editorial-accent">wash audit trail.</span>
-          </h1>
-          <p className="mt-3 mb-0 text-sm sm:text-base text-white/85 max-w-2xl mx-auto leading-relaxed">
-            String-group soiling variance and recorded cleaning resets across the Jodhpur 3 MW array.
-          </p>
-        </header>
-
-        {/* Inverter-Level Drift (6 Units) */}
-        <ScrollRevealCard delay={0}>
-          <FloatingTiltCard className="bg-[#0F172A]/55 backdrop-blur-xl border border-white/15 rounded-2xl p-6 shadow-[0_12px_32px_rgba(15,23,42,0.18)] space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-bold text-white flex items-center gap-2.5 m-0">
-              <Cpu className="w-5 h-5 text-[#4DB6AC]" />
-              Inverter-Level Drift (6 Units)
-            </h2>
-            <p className="text-sm text-slate-300 mt-1 mb-0">
-              String-group soiling variance relative to fleet average (<span className="font-kpi">{fmt(fleetAvg, 2)}%</span>)
-            </p>
-          </div>
-          <span className="font-kpi text-xs font-semibold px-3 py-1 rounded-full bg-[#4DB6AC]/15 border border-[#4DB6AC]/30 text-[#80CBC4]">
-            Fleet Average: {fmt(fleetAvg, 2)}%
+    <div className="da-stack">
+      <header className="da-head ov2-rise">
+        <div className="da-head-eyebrow">
+          <span className="ov2-live">
+            <i aria-hidden="true" /> Fleet health
+          </span>
+          <span className="da-head-eyebrowtext">6 string inverters · 500 kW each</span>
+        </div>
+        <h1 className="da-head-title">
+          Inverter drift &amp; <span className="da-grad">wash audit trail</span>
+        </h1>
+        <p className="da-head-sub">
+          String-group soiling variance and recorded cleaning resets across the Jodhpur 3 MW array.
+        </p>
+        <div className="da-head-chips">
+          <span className="da-chip">
+            <Cpu className="w-3.5 h-3.5" />6 string inverters · 500 kW each
+          </span>
+          <span className="da-chip">
+            Fleet avg soiling <b>{fmt(fleetAvg, 2)}%</b>
           </span>
         </div>
+      </header>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {inverters.map((inv) => {
-            const widthPct = Math.min(100, Math.max(6, (inv.pct / maxBar) * 100));
-            const driftDelta = Math.max(0, inv.pct - fleetAvg);
-            return (
-              <div
-                key={inv.id}
-                className="p-4 rounded-xl bg-white/[0.04] border border-white/10 space-y-2.5"
-              >
-                <div className="flex items-center justify-between gap-2 text-sm">
-                  <span className="font-kpi font-bold text-white">{inv.id}</span>
-                  <div className="flex items-center gap-2">
-                    {inv.aboveAvg && (
-                      <span className="font-kpi text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#F27457]/15 text-[#F27457] border border-[#F27457]/30 inline-flex items-center gap-1">
-                        <AlertTriangle className="w-3 h-3" />
-                        +{fmt(driftDelta, 2)}% drift
+      <ScrollRevealCard delay={0}>
+        <section className="da-card da-panel">
+          <div className="da-card-head">
+            <div>
+              <h2 className="da-card-title">
+                <span className="da-iconbox">
+                  <Cpu className="w-5 h-5" />
+                </span>
+                Inverter-level drift
+              </h2>
+              <p className="da-card-sub">
+                String-group soiling relative to the fleet average ({fmt(fleetAvg, 2)}%)
+              </p>
+            </div>
+            <span className="ov2-pill ov2-pill-calm">
+              <i aria-hidden="true" />
+              Fleet average {fmt(fleetAvg, 2)}%
+            </span>
+          </div>
+
+          <div className="da-inv-grid">
+            {inverters.map((inv) => {
+              const widthPct = Math.min(100, Math.max(6, (inv.pct / maxBar) * 100));
+              const driftDelta = inv.pct - fleetAvg;
+              return (
+                <div key={inv.id} className={"da-inv" + (inv.aboveAvg ? " is-hot" : "")}>
+                  <div className="da-inv-top">
+                    <span className="da-inv-id">
+                      <i aria-hidden="true" />
+                      {inv.id}
+                    </span>
+                    <span className="da-inv-valwrap">
+                      {inv.aboveAvg && (
+                        <span className="ov2-pill ov2-pill-hot">
+                          <AlertTriangle className="w-3 h-3" />
+                          +{fmt(Math.max(0, driftDelta), 2)}% drift
+                        </span>
+                      )}
+                      <span className="da-inv-val">
+                        {fmt(inv.pct, 2)}
+                        <small>% soiling</small>
                       </span>
-                    )}
-                    <span className="font-kpi font-semibold text-white">
-                      {fmt(inv.pct, 2)}% soiling
                     </span>
                   </div>
+                  <div className="da-inv-track" aria-hidden="true">
+                    <div
+                      className={"da-inv-fill" + (inv.aboveAvg ? " is-hot" : "")}
+                      style={{ width: `${widthPct}%` }}
+                    />
+                  </div>
+                  <div className="da-inv-foot">
+                    <span>{inv.aboveAvg ? "Above fleet average" : "Within tolerance"}</span>
+                    <b>
+                      {driftDelta >= 0 ? "+" : ""}
+                      {fmt(driftDelta, 2)} vs avg
+                    </b>
+                  </div>
                 </div>
-                <div className="h-2.5 rounded-full bg-white/10 overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all duration-300 ${
-                      inv.aboveAvg ? "bg-[#F27457]" : "bg-[#4DB6AC]"
-                    }`}
-                    style={{ width: `${widthPct}%` }}
-                  />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-          </FloatingTiltCard>
-        </ScrollRevealCard>
-
-        {/* Manual kWh Entries (Logged this session) */}
-        {manualLogs.length > 0 && (
-          <ScrollRevealCard delay={80}>
-            <FloatingTiltCard className="bg-[#0F172A]/55 backdrop-blur-xl border border-white/15 rounded-2xl p-6 shadow-[0_12px_32px_rgba(15,23,42,0.18)] space-y-4">
-          <h2 className="text-lg font-bold text-white m-0">
-            Recent Manual kWh Entries
-          </h2>
-          <div className="scroll mt-0">
-            <table className="text-sm">
-              <thead>
-                <tr>
-                  <th>Logged Time</th>
-                  <th>Actual Generation</th>
-                  <th>Calculated Loss</th>
-                  <th>Effective Baseline PR</th>
-                </tr>
-              </thead>
-              <tbody>
-                {manualLogs.map((m, idx) => (
-                  <tr key={idx} className="hover:bg-white/[0.04] transition-colors">
-                    <td className="font-kpi">{m.time}</td>
-                    <td className="font-kpi font-semibold text-white">{fmt(m.kwh)} kWh</td>
-                    <td className="font-kpi text-[#F27457] font-semibold">{fmt(m.lossPct, 2)}%</td>
-                    <td className="font-kpi">{(m.pr * 100).toFixed(1)}%</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+              );
+            })}
           </div>
-            </FloatingTiltCard>
-          </ScrollRevealCard>
-        )}
+        </section>
+      </ScrollRevealCard>
 
-        {/* Cleaning & Wash History */}
-        <ScrollRevealCard delay={160}>
-          <FloatingTiltCard className="bg-[#0F172A]/55 backdrop-blur-xl border border-white/15 rounded-2xl p-6 shadow-[0_12px_32px_rgba(15,23,42,0.18)] space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-bold text-white flex items-center gap-2.5 m-0">
-              <History className="w-5 h-5 text-[#4DB6AC]" />
-              Wash Event Audit Log
+      {manualLogs.length > 0 && (
+        <ScrollRevealCard delay={80}>
+          <section className="da-card da-panel">
+            <h2 className="da-card-title">
+              <span className="da-iconbox">
+                <History className="w-5 h-5" />
+              </span>
+              Recent manual kWh entries
             </h2>
-            <p className="text-sm text-slate-300 mt-1 mb-0">
-              Recorded array cleanings and soiling baseline resets
-            </p>
-          </div>
-          <button
-            type="button"
-            className="bg-white/10 hover:bg-white/15 border border-white/15 text-white rounded-xl text-sm font-medium px-4 py-2 inline-flex items-center gap-2 transition-colors"
-            disabled={!rows.length}
-            onClick={() => exportAudit(rows, site, demo)}
-          >
-            <Download className="w-4 h-4" />
-            Export CSV
-          </button>
-        </div>
-
-        {rows.length ? (
-          <div className="scroll mt-0">
-            <table className="text-sm">
-              <thead>
-                <tr>
-                  <th>Wash Timestamp</th>
-                  <th>Soiling Reset</th>
-                  <th>Daily Revenue Loss</th>
-                  <th>Notes</th>
-                  {!demo && onDeleteWash && <th className="text-right">Action</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.id} className="hover:bg-white/[0.04] transition-colors">
-                    <td className="font-kpi text-slate-200">{r.cleaned_at.replace("T", " ")}</td>
-                    <td>
-                      <span className="font-kpi inline-block px-2.5 py-0.5 rounded-full bg-[#4DB6AC]/15 text-[#80CBC4] text-xs font-semibold">
-                        {r.reset}%
-                      </span>
-                    </td>
-                    <td className="font-kpi">{money(r.loss, 2)}</td>
-                    <td className="text-slate-200">{r.notes}</td>
-                    {!demo && onDeleteWash && (
-                      <td className="text-right">
-                        {confirmDeleteId === r.id ? (
-                          <span className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              className="px-2 py-0.5 rounded bg-[#F27457] text-white text-xs font-semibold border-0"
-                              disabled={deleteBusy}
-                              onClick={async () => {
-                                setDeleteBusy(true);
-                                try {
-                                  await onDeleteWash(r.id);
-                                  setConfirmDeleteId(null);
-                                } finally {
-                                  setDeleteBusy(false);
-                                }
-                              }}
-                            >
-                              {deleteBusy ? "…" : "Delete"}
-                            </button>
-                            <button
-                              type="button"
-                              className="px-2 py-0.5 rounded bg-white/10 text-slate-200 text-xs border-0"
-                              disabled={deleteBusy}
-                              onClick={() => setConfirmDeleteId(null)}
-                            >
-                              Cancel
-                            </button>
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            aria-label={`Delete wash event ${r.cleaned_at}`}
-                            title="Delete wash event"
-                            className="p-1.5 rounded-lg bg-transparent border-0 text-slate-400 hover:text-[#F27457] hover:bg-white/5"
-                            onClick={() => setConfirmDeleteId(r.id)}
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        )}
-                      </td>
-                    )}
+            <div className="da-tablewrap">
+              <table className="da-table">
+                <thead>
+                  <tr>
+                    <th>Logged time</th>
+                    <th>Actual generation</th>
+                    <th>Calculated loss</th>
+                    <th>Effective baseline PR</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <p className="text-sm text-slate-300 m-0">
-            {history ? "No wash events recorded." : "History unavailable. Sync to retry."}
-          </p>
-        )}
-          </FloatingTiltCard>
+                </thead>
+                <tbody>
+                  {manualLogs.map((m, idx) => (
+                    <tr key={idx}>
+                      <td className="da-num">{m.time}</td>
+                      <td className="da-num da-strong">{fmt(m.kwh)} kWh</td>
+                      <td className="da-num da-hot">{fmt(m.lossPct, 2)}%</td>
+                      <td className="da-num">{(m.pr * 100).toFixed(1)}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
         </ScrollRevealCard>
-      </div>
+      )}
+
+      <ScrollRevealCard delay={160}>
+        <section className="da-card da-panel">
+          <div className="da-card-head">
+            <div>
+              <h2 className="da-card-title">
+                <span className="da-iconbox">
+                  <History className="w-5 h-5" />
+                </span>
+                Wash event audit log
+              </h2>
+              <p className="da-card-sub">Recorded array cleanings and soiling baseline resets</p>
+            </div>
+            <button
+              type="button"
+              className="ov2-btn-ghost da-btn-sm"
+              disabled={!rows.length}
+              onClick={() => exportAudit(rows, site, demo)}
+            >
+              <Download className="w-4 h-4" />
+              Export CSV
+            </button>
+          </div>
+
+          {rows.length ? (
+            <div className="da-tablewrap">
+              <table className="da-table">
+                <thead>
+                  <tr>
+                    <th>Wash timestamp</th>
+                    <th>Soiling reset</th>
+                    <th>Daily revenue loss</th>
+                    <th>Notes</th>
+                    {!demo && onDeleteWash && <th className="da-th-r">Action</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.id}>
+                      <td className="da-num">{r.cleaned_at.replace("T", " ")}</td>
+                      <td>
+                        <span className="ov2-pill ov2-pill-calm">{r.reset}%</span>
+                      </td>
+                      <td className="da-num">{money(r.loss, 2)}</td>
+                      <td className="da-notes">{r.notes}</td>
+                      {!demo && onDeleteWash && (
+                        <td className="da-td-r">
+                          {confirmDeleteId === r.id ? (
+                            <span className="da-delconfirm">
+                              <button
+                                type="button"
+                                className="da-btn-danger-sm"
+                                disabled={deleteBusy}
+                                onClick={async () => {
+                                  setDeleteBusy(true);
+                                  try {
+                                    await onDeleteWash(r.id);
+                                    setConfirmDeleteId(null);
+                                  } finally {
+                                    setDeleteBusy(false);
+                                  }
+                                }}
+                              >
+                                {deleteBusy ? "…" : "Delete"}
+                              </button>
+                              <button
+                                type="button"
+                                className="ov2-btn-ghost da-btn-xs"
+                                disabled={deleteBusy}
+                                onClick={() => setConfirmDeleteId(null)}
+                              >
+                                Cancel
+                              </button>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              className="da-iconbtn-danger"
+                              aria-label={`Delete wash event ${r.cleaned_at}`}
+                              title="Delete wash event"
+                              onClick={() => setConfirmDeleteId(r.id)}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="da-empty">
+              {history ? "No wash events recorded yet." : "History unavailable. Sync to retry."}
+            </p>
+          )}
+        </section>
+      </ScrollRevealCard>
     </div>
   );
 }
@@ -521,51 +519,60 @@ export function PlantSettingsTab({
   }
 
   return (
-    <div className="space-y-6">
-      <header className="text-center px-4 pt-2 pb-2">
-        <div className="flex flex-wrap items-center justify-center gap-2 mb-4">
-          <span className="font-kpi inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-white/10 border border-white/15 text-slate-100">
-            Site: {site ?? "utility_3mw_plant_01"}
+    <div className="da-stack">
+      <header className="da-head ov2-rise">
+        <div className="da-head-eyebrow">
+          <span className="ov2-live">
+            <i aria-hidden="true" /> Configuration
           </span>
-          <span className="font-kpi inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-white/10 border border-white/15 text-slate-100">
-            Tariff: ₹{fmt(tariff ?? 6.5, 1)}/kWh
+          <span className="da-head-eyebrowtext">{site}</span>
+        </div>
+        <h1 className="da-head-title">
+          Plant calibration &amp; <span className="da-grad">operator alerts</span>
+        </h1>
+        <p className="da-head-sub">
+          System scale, wash-cost economics, Day-1 HSU backfill, and primary O&amp;M contact settings.
+        </p>
+        <div className="da-head-chips">
+          <span className="da-chip">
+            Site <b>{site ?? "utility_3mw_plant_01"}</b>
           </span>
-          <span className="font-kpi inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-white/10 border border-white/15 text-slate-100">
-            Wash Cost: {money(cost ?? profile?.cost ?? 15000)}
+          <span className="da-chip">
+            Tariff <b>₹{fmt(tariff ?? 6.5, 1)}/kWh</b>
+          </span>
+          <span className="da-chip">
+            Wash cost <b>{money(cost ?? profile?.cost ?? 15000)}</b>
           </span>
         </div>
-        <h1 className="overview-hero-title">
-          Plant calibration &amp;{" "}
-          <span className="overview-editorial-accent">operator alerts.</span>
-        </h1>
-        <p className="mt-3 mb-0 text-sm sm:text-base text-white/85 max-w-2xl mx-auto leading-relaxed">
-          System scale, wash cost economics, Day-1 HSU backfill, and primary O&amp;M contact settings.
-        </p>
       </header>
 
-      <section className="bg-[#0F172A]/55 backdrop-blur-xl border border-white/15 rounded-2xl p-6 space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <section className="da-card da-panel ov2-rise" style={{ animationDelay: "80ms" }}>
+        <div className="da-card-head">
           <div>
-            <h2 className="text-lg font-bold text-white flex items-center gap-2.5 m-0">
-              <SlidersHorizontal className="w-5 h-5 text-amber-400" />
-              Plant Configuration &amp; Economics
+            <h2 className="da-card-title">
+              <span className="da-iconbox">
+                <SlidersHorizontal className="w-5 h-5" />
+              </span>
+              Plant configuration &amp; economics
             </h2>
-            <p className="text-sm text-slate-400 mt-1 mb-0">
-              Adjust capacity profile, tariff, wash cost, baseline PR, or connect a new inverter site
+            <p className="da-card-sub">
+              Capacity profile, tariff, wash cost, baseline PR — or connect a new inverter site
             </p>
           </div>
-          <button type="button" className="tab-btn-primary" onClick={onOpenConnect}>
+          <button type="button" className="ov2-btn-primary da-btn-sm" onClick={onOpenConnect}>
             <Plus className="w-4 h-4" />
-            Connect Plant
+            Connect plant
           </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-          <label className="space-y-2 text-sm text-slate-300">
-            <span>Plant Capacity Profile ({capacityMw})</span>
+        <div className="da-formgrid">
+          <label className="da-fieldwrap">
+            <span className="da-fieldlabel">
+              Plant capacity profile <em>{capacityMw}</em>
+            </span>
             <select
               aria-label="Plant capacity profile"
-              className="w-full justify-start text-sm py-2.5 px-3"
+              className="da-select"
               value={systemProfile}
               onChange={(e) => setSystemProfile(e.target.value)}
             >
@@ -577,10 +584,10 @@ export function PlantSettingsTab({
             </select>
           </label>
 
-          <label className="space-y-2 text-sm text-slate-300">
-            <span>Tariff (₹ / kWh)</span>
-            <span className="edit m-0 text-sm py-2 px-3">
-              ₹
+          <label className="da-fieldwrap">
+            <span className="da-fieldlabel">Tariff (₹ / kWh)</span>
+            <span className="da-field">
+              <span className="da-fieldcur">₹</span>
               <input
                 type="number"
                 min="0.01"
@@ -593,10 +600,10 @@ export function PlantSettingsTab({
             </span>
           </label>
 
-          <label className="space-y-2 text-sm text-slate-300">
-            <span>Wash Cost (₹ / Wash)</span>
-            <span className="edit m-0 text-sm py-2 px-3">
-              ₹
+          <label className="da-fieldwrap">
+            <span className="da-fieldlabel">Wash cost (₹ / wash)</span>
+            <span className="da-field">
+              <span className="da-fieldcur">₹</span>
               <input
                 type="number"
                 min="1"
@@ -609,36 +616,39 @@ export function PlantSettingsTab({
             </span>
           </label>
 
-          <div className="space-y-2 text-sm text-slate-300">
-            <span>Effective Baseline PR</span>
-            <div className="rounded-lg bg-slate-950/70 border border-slate-800 py-2.5 px-3 font-semibold text-emerald-300">
-              {((status?.clean_baseline_pr || 0.86) * 100).toFixed(1)}% ({status?.commissioning_year || 2026})
+          <div className="da-fieldwrap">
+            <span className="da-fieldlabel">Effective baseline PR</span>
+            <div className="da-stat-tile">
+              {((status?.clean_baseline_pr || 0.86) * 100).toFixed(1)}%
+              <small>({status?.commissioning_year || 2026})</small>
             </div>
           </div>
         </div>
 
         {(changed || !valid) && (
-          <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-sm text-amber-300">
+          <div className="da-notice">
             <span>
               {valid
                 ? "Custom tariff / wash cost active for ROI calculations."
                 : "Enter positive numbers within range."}
             </span>
-            <button type="button" className="text-sm px-3 py-1" onClick={() => setDraft({})}>
-              Reset Defaults
+            <button type="button" className="ov2-btn-ghost da-btn-sm" onClick={() => setDraft({})}>
+              Reset defaults
             </button>
           </div>
         )}
 
         {!demo && (
-          <form onSubmit={runDay1Backfill} className="pt-5 border-t border-slate-800 space-y-3">
-            <div className="text-sm font-semibold text-slate-200">
-              Day-1 Last Wash Date Backfill (Open-Meteo + pvlib.soiling.hsu + XGBoost)
+          <form onSubmit={runDay1Backfill} className="da-subpanel">
+            <div className="da-subpanel-title">
+              <CalendarClock className="w-4 h-4" />
+              Day-1 last wash backfill
+              <small>Open-Meteo · pvlib HSU · XGBoost</small>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-[1fr_140px_auto] gap-4 items-end">
-              <label className="space-y-1.5 text-sm text-slate-400">
-                <span>Last Wash Date</span>
-                <span className="edit m-0 text-sm py-2 px-3">
+            <div className="da-backfillgrid">
+              <label className="da-fieldwrap">
+                <span className="da-fieldlabel">Last wash date</span>
+                <span className="da-field">
                   <input
                     type="date"
                     aria-label="Last Wash Date"
@@ -648,9 +658,9 @@ export function PlantSettingsTab({
                   />
                 </span>
               </label>
-              <label className="space-y-1.5 text-sm text-slate-400">
-                <span>Commissioned</span>
-                <span className="edit m-0 text-sm py-2 px-3">
+              <label className="da-fieldwrap">
+                <span className="da-fieldlabel">Commissioned</span>
+                <span className="da-field">
                   <input
                     type="number"
                     min="1995"
@@ -663,104 +673,120 @@ export function PlantSettingsTab({
               </label>
               <button
                 type="submit"
-                className="tab-btn-secondary py-2.5 px-5"
+                className="ov2-btn-primary da-btn-sm"
                 disabled={backfillBusy || !washDate}
               >
-                {backfillBusy ? "Running HSU…" : "Run Day-1 HSU Backfill"}
+                {backfillBusy ? "Running HSU…" : "Run Day-1 HSU backfill"}
               </button>
             </div>
             {backfillNote && (
-              <div className={"text-sm font-medium " + (backfillNote.ok ? "text-emerald-400" : "text-rose-400")}>
+              <p className={"da-note " + (backfillNote.ok ? "is-ok" : "is-err")} aria-live="polite">
                 {backfillNote.text}
-              </div>
+              </p>
             )}
           </form>
         )}
       </section>
 
-      {/* Fleet Site Switcher */}
       {fleet?.sites?.length > 0 && (
-        <section className="bg-[#0F172A]/55 backdrop-blur-xl border border-white/15 rounded-2xl p-6 space-y-4">
-          <h2 className="text-lg font-bold text-white flex items-center gap-2.5 m-0">
-            <Layers className="w-5 h-5 text-sky-400" />
-            Connected Fleet Sites ({fleet.total_sites})
+        <section className="da-card da-panel ov2-rise" style={{ animationDelay: "160ms" }}>
+          <h2 className="da-card-title">
+            <span className="da-iconbox">
+              <Layers className="w-5 h-5" />
+            </span>
+            Connected fleet sites
+            <span className="da-count">{fleet.total_sites}</span>
           </h2>
-          <div className="scroll mt-0">
-            <table className="fleet text-sm">
+          <div className="da-tablewrap">
+            <table className="da-table fleet-table">
               <thead>
                 <tr>
                   <th>Site ID</th>
                   <th>City</th>
-                  <th>Soiling Loss</th>
+                  <th>Soiling loss</th>
                   <th>Condition</th>
-                  <th>Daily Loss</th>
-                  <th>14-Day Net Gain</th>
+                  <th>Daily loss</th>
+                  <th>14-day net gain</th>
                 </tr>
               </thead>
               <tbody>
-                {fleet.sites.map((s) => (
-                  <tr key={s.site_id} aria-selected={s.site_id === site} onClick={() => choose(s.site_id)}>
-                    <td>
-                      <button type="button" className="text-sm font-semibold">
-                        {s.site_id}
-                      </button>
-                    </td>
-                    <td className="capitalize">{s.city}</td>
-                    <td>{fmt(s.current_soiling_pct, 2)}%</td>
-                    <td>{s.status_badge}</td>
-                    <td className="red">{money(s.daily_revenue_loss_inr, 2)}</td>
-                    <td className="green font-semibold">{money(s.estimated_net_savings_inr)}</td>
-                  </tr>
-                ))}
+                {fleet.sites.map((s) => {
+                  const badgeCls = /action/i.test(s.status_badge || "")
+                    ? "ov2-pill-hot"
+                    : /clean/i.test(s.status_badge || "")
+                      ? "ov2-pill-calm"
+                      : "ov2-pill-amber";
+                  return (
+                    <tr key={s.site_id} aria-selected={s.site_id === site} onClick={() => choose(s.site_id)}>
+                      <td>
+                        <button type="button" className="da-sitebtn">
+                          {s.site_id}
+                        </button>
+                      </td>
+                      <td className="capitalize">{s.city}</td>
+                      <td className="da-num">{fmt(s.current_soiling_pct, 2)}%</td>
+                      <td>
+                        <span className={"ov2-pill " + badgeCls}>
+                          <i aria-hidden="true" />
+                          {s.status_badge}
+                        </span>
+                      </td>
+                      <td className="da-num da-hot">{money(s.daily_revenue_loss_inr, 2)}</td>
+                      <td className="da-num da-green">{money(s.estimated_net_savings_inr)}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
+          <p className="da-hint">Select a row to switch the dashboard to that site.</p>
         </section>
       )}
 
-      {/* Operator & Alert Contact */}
-      <section className="bg-[#0F172A]/55 backdrop-blur-xl border border-white/15 rounded-2xl p-6 space-y-4">
+      <section className="da-card da-panel ov2-rise" style={{ animationDelay: "240ms" }}>
         <div>
-          <h2 className="text-lg font-bold text-white m-0">Operator &amp; Alert Contact</h2>
-          <p className="text-sm text-slate-300 mt-1 mb-0">
+          <h2 className="da-card-title">
+            <span className="da-iconbox">
+              <PhoneCall className="w-5 h-5" />
+            </span>
+            Operator &amp; alert contact
+          </h2>
+          <p className="da-card-sub">
             Primary on-site O&amp;M contact for wash dispatch and threshold alerts
           </p>
         </div>
 
-        <form onSubmit={saveOperatorContact} className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
-          <label className="md:col-span-5 text-sm text-slate-200 flex flex-col gap-1.5">
-            <span>Primary Operator Phone</span>
-            <input
-              type="tel"
-              value={contactPhone}
-              onChange={(e) => setContactPhone(e.target.value)}
-              placeholder="+91 7878137821"
-              className="rounded-xl bg-slate-900/60 border border-white/15 px-3.5 py-2 text-sm text-white outline-none focus:border-[#F27457]"
-            />
+        <form onSubmit={saveOperatorContact} className="da-contactgrid">
+          <label className="da-fieldwrap">
+            <span className="da-fieldlabel">Primary operator phone</span>
+            <span className="da-field">
+              <input
+                type="tel"
+                value={contactPhone}
+                onChange={(e) => setContactPhone(e.target.value)}
+                placeholder="+91 7878137821"
+                aria-label="Primary operator phone"
+              />
+            </span>
           </label>
 
-          <label className="md:col-span-5 flex items-center gap-2.5 text-sm text-slate-200 pb-2 cursor-pointer">
+          <label className="da-checkrow">
             <input
               type="checkbox"
+              className="da-check"
               checked={smsAlerts}
               onChange={(e) => setSmsAlerts(e.target.checked)}
-              className="w-4 h-4 accent-[#F27457]"
             />
-            <span>Wash Recommendation SMS/WhatsApp Alerts</span>
+            <span>Wash recommendation SMS / WhatsApp alerts</span>
           </label>
 
-          <div className="md:col-span-2 flex justify-end">
-            <button
-              type="submit"
-              className="w-full md:w-auto px-4 py-2 rounded-xl bg-[#F27457] hover:bg-[#E06346] text-white font-bold text-sm border-0"
-            >
-              Save Contact
-            </button>
-          </div>
+          <button type="submit" className="ov2-btn-primary da-btn-sm">
+            Save contact
+          </button>
         </form>
 
         {contactSaved && (
-          <p role="status" className="m-0 text-sm text-emerald-300 flex items-center gap-1.5">
+          <p role="status" className="da-saved">
             <CheckCircle2 className="w-4 h-4" />
             Operator contact saved ({contactPhone}).
           </p>
