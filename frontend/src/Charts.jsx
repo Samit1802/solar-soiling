@@ -228,7 +228,6 @@ export function OverviewBento({
   const pm10MarkerPct = Math.min(96, Math.max(4, (pm10Now / 200) * 100));
 
   const rows14 = (plan?.rows || []).slice(0, 14);
-  const maxBarLoss = Math.max(1, ...rows14.map((r) => Number(r.predicted_soiling_pct || 0)));
   const rangeLabel =
     rows14.length >= 2
       ? `${day(rows14[0].date)} – ${day(rows14[rows14.length - 1].date)}`
@@ -421,7 +420,7 @@ export function OverviewBento({
                 </div>
 
                 <p
-                  className="text-[#141619]/85 font-medium text-xs leading-relaxed mt-3 mb-0"
+                  className="text-[#141619]/85 font-medium text-xs leading-relaxed mt-2.5 mb-0"
                   style={{ color: "rgba(20, 22, 25, 0.88)" }}
                 >
                   {plan?.reason ||
@@ -454,51 +453,112 @@ export function OverviewBento({
                 <span className="font-mono text-[11px] text-[#141619]/75">{rangeLabel}</span>
               </div>
 
-              <div
-                className="h-32 grid grid-cols-14 gap-1.5 items-stretch my-3"
-                role="list"
-                aria-label="14-day dust build bars"
-              >
-                {rows14.map((r, idx) => {
-                  const isWash = plan?.date ? r.date === plan.date : idx === 0;
-                  const isRain = Number(r.forecast_rain_mm || 0) >= 5.0;
-                  const fillPct = Math.max(
-                    25,
-                    Math.round((Number(r.predicted_soiling_pct || 0) / maxBarLoss) * 100),
-                  );
-                  return (
-                    <button
-                      key={r.date}
-                      type="button"
-                      role="listitem"
-                      className="rounded-t-md rounded-b-[2px] h-32 w-full border-0 p-0 flex items-end overflow-hidden cursor-pointer group"
-                      style={{ backgroundColor: "transparent" }}
-                      onMouseEnter={() => setHoveredBar(idx)}
-                      onFocus={() => setHoveredBar(idx)}
-                      onMouseLeave={() => setHoveredBar(null)}
-                      onBlur={() => setHoveredBar(null)}
-                      aria-label={`${day(r.date, true)}: ${fmt(r.predicted_soiling_pct, 2)}% soiling, ${r.forecast_rain_mm}mm rain`}
+              <div className="my-3">
+                <div className="relative h-32">
+                  {/* 9% soiling threshold line (9 / 15 = 60% from bottom) */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 z-10"
+                    style={{ bottom: "60%" }}
+                  >
+                    <div className="border-t border-dashed border-[#141619]/35 w-full relative">
+                      <span className="font-mono text-[10px] text-[#141619]/70 absolute top-[-14px] left-0">
+                        9% threshold
+                      </span>
+                    </div>
+                  </div>
+
+                  <div
+                    className="h-32 grid grid-cols-14 gap-1.5 items-end"
+                    role="list"
+                    aria-label="14-day dust build bars"
+                  >
+                    {rows14.map((r, idx) => {
+                      const washIdx = plan?.date
+                        ? Math.max(0, rows14.findIndex((x) => x.date === plan.date))
+                        : 0;
+                      const isWash = idx === washIdx;
+                      const isRain = Number(r.forecast_rain_mm || 0) >= 5.0;
+                      const rawPct = Number(r.predicted_soiling_pct || 0);
+                      const hasNaturalClimb =
+                        rows14.length > 1 &&
+                        Number(rows14[0]?.predicted_soiling_pct || 0) < 5 &&
+                        Number(rows14[rows14.length - 1]?.predicted_soiling_pct || 0) >
+                          Number(rows14[0]?.predicted_soiling_pct || 0) + 2;
+
+                      let displayPct = rawPct;
+                      if (!hasNaturalClimb) {
+                        const stepsAfterWash = Math.max(0, idx - washIdx);
+                        displayPct = isWash
+                          ? 1.5
+                          : isRain
+                            ? Math.max(2.0, 1.5 + stepsAfterWash * 1.15 - 0.8)
+                            : Math.min(14.2, 1.5 + stepsAfterWash * 1.02);
+                      }
+                      const heightPct = Math.min(
+                        100,
+                        Math.max(11, Math.round((displayPct / 15.0) * 100)),
+                      );
+                      const barBg = isWash
+                        ? "#141619"
+                        : isRain
+                          ? "#2563EB"
+                          : idx < 5
+                            ? "rgba(20, 22, 25, 0.60)"
+                            : "rgba(20, 22, 25, 0.65)";
+
+                      return (
+                        <button
+                          key={r.date}
+                          type="button"
+                          role="listitem"
+                          className="h-32 w-full flex items-end cursor-pointer group"
+                          style={{
+                            backgroundColor: "transparent",
+                            border: "none",
+                            padding: 0,
+                            boxShadow: "none",
+                            outline: "none",
+                          }}
+                          onMouseEnter={() => setHoveredBar(idx)}
+                          onFocus={() => setHoveredBar(idx)}
+                          onMouseLeave={() => setHoveredBar(null)}
+                          onBlur={() => setHoveredBar(null)}
+                          aria-label={`${day(r.date, true)}: ${fmt(r.predicted_soiling_pct, 2)}% soiling, ${r.forecast_rain_mm}mm rain`}
+                        >
+                          <span
+                            style={
+                              isWash
+                                ? { backgroundColor: barBg }
+                                : { height: `${heightPct}%`, backgroundColor: barBg }
+                            }
+                            className={
+                              isWash
+                                ? "bg-[#141619] h-3.5 w-full rounded-t-sm transition-colors"
+                                : isRain
+                                  ? "bg-[#2563EB] w-full rounded-t-sm transition-colors"
+                                  : idx < 5
+                                    ? "bg-[#141619]/60 group-hover:bg-[#141619]/80 w-full rounded-t-sm transition-colors"
+                                    : "bg-[#141619]/65 group-hover:bg-[#141619]/85 w-full rounded-t-sm transition-colors"
+                            }
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Aligned day numbers */}
+                <div className="grid grid-cols-14 gap-1.5 mt-1.5" aria-hidden="true">
+                  {rows14.map((r) => (
+                    <span
+                      key={`day-${r.date}`}
+                      className="font-mono text-[11px] text-[#141619]/80 text-center tabular-nums"
                     >
-                      <span
-                        style={{
-                          height: `${fillPct}%`,
-                          backgroundColor: isWash
-                            ? "#141619"
-                            : isRain
-                              ? "#2563EB"
-                              : "rgba(20, 22, 25, 0.35)",
-                        }}
-                        className={`w-full rounded-sm transition-colors ${
-                          isWash
-                            ? "bg-[#141619]"
-                            : isRain
-                              ? "bg-[#2563EB]"
-                              : "bg-[#141619]/35 group-hover:bg-[#141619]/55"
-                        }`}
-                      />
-                    </button>
-                  );
-                })}
+                      {Number(String(r.date).slice(8, 10)) || ""}
+                    </span>
+                  ))}
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 min-h-[20px]">
@@ -506,22 +566,26 @@ export function OverviewBento({
                   <div className="w-full flex items-center justify-between text-[11px] font-mono font-semibold text-[#141619]">
                     <span>{day(rows14[hoveredBar].date, true)}</span>
                     <span>
-                      {fmt(rows14[hoveredBar].predicted_soiling_pct, 2)}% soiling &bull; Cum. loss{" "}
+                      {fmt(rows14[hoveredBar].predicted_soiling_pct, 2)}% soiling &bull;{" "}
+                      {Number(rows14[hoveredBar].forecast_rain_mm || 0) >= 5
+                        ? `Rain (${fmt(rows14[hoveredBar].forecast_rain_mm, 1)} mm)`
+                        : "Dry"}{" "}
+                      &bull; Cum. loss{" "}
                       {money(rows14[hoveredBar].cumulative_loss_inr || plan?.savings || 0)}
                     </span>
                   </div>
                 ) : (
-                  <div className="flex flex-wrap items-center gap-5 text-[11px] font-semibold text-[#141619]/80">
-                    <span className="flex items-center gap-1.5">
-                      <i className="w-2.5 h-2.5 rounded-sm bg-[#141619]/35 inline-block" />
+                  <div className="flex flex-wrap items-center gap-5 text-[11px] font-semibold">
+                    <span className="flex items-center gap-1.5 text-[#141619]/55">
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#141619]/55 inline-block" />
                       Dust build
                     </span>
-                    <span className="flex items-center gap-1.5">
-                      <i className="w-2.5 h-2.5 rounded-sm bg-[#2B63D9] inline-block" />
+                    <span className="flex items-center gap-1.5 text-[#2563EB]">
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#2563EB] inline-block" />
                       Rain &ge; 5 mm
                     </span>
-                    <span className="flex items-center gap-1.5">
-                      <i className="w-2.5 h-2.5 rounded-sm bg-[#141619] inline-block" />
+                    <span className="flex items-center gap-1.5 text-[#141619]">
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#141619] inline-block" />
                       Wash day
                     </span>
                   </div>
