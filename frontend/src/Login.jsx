@@ -303,7 +303,7 @@ export function Login({ onAuthenticated }) {
                       type="email"
                       required
                       autoComplete="email"
-                      placeholder="operator@solarclean.ai"
+                      placeholder="admin@solarclean.ai"
                       className="glass-pill-input"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
