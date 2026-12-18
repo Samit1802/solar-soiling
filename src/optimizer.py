@@ -10,14 +10,13 @@ def simulate_cleaning_strategy(
     tariff_inr_per_kwh=6.5,
     rain_lookahead_days=4,
     rain_wash_threshold_mm=5.0,
-    loss_trigger_pct=0.06,        # Trigger check once soiling reaches 6%
-    payback_horizon_days=14,      # Wash if saved energy over next 14 days pays for the wash
+    payback_horizon_days=14,      # Retained for signature compatibility
 ):
     """
     Compares three maintenance policies over a city's timeline using exact daily physics:
       1. Never Clean (rely purely on natural rainfall)
       2. Fixed 30-Day Schedule (clean every 30 days regardless of weather)
-      3. Smart Economic Optimizer (clean when 14-day projected savings > wash cost
+      3. Smart Economic Optimizer (clean when cumulative lost revenue >= wash cost
          AND no >=5mm rain is forecasted in the next 4 days)
     """
     tilt_rad = np.deg2rad(float(df_city["optimal_tilt"].iloc[0]))
@@ -48,29 +47,31 @@ def simulate_cleaning_strategy(
         loss = 0.002
         washes = 0
         total_energy = 0.0
+        cumulative_loss_inr = 0.0
 
         for d in range(n_days):
             # Natural rain wash-off check
             if precip[d] >= rain_wash_threshold_mm:
                 loss = 0.002
+                cumulative_loss_inr = 0.0
             else:
                 loss = min(0.35, loss + daily_dep[d])
+                cumulative_loss_inr += clean_kwh[d] * max(0.0, loss - 0.002) * tariff_inr_per_kwh
 
             # Maintenance decision
             if mode == "fixed" and (d + 1) % 30 == 0:
                 loss = 0.002
+                cumulative_loss_inr = 0.0
                 washes += 1
             elif mode == "smart":
                 upcoming_rain = precip[d + 1 : min(n_days, d + 1 + rain_lookahead_days)].sum()
-                upcoming_kwh = clean_kwh[d : min(n_days, d + payback_horizon_days)].sum()
-                projected_savings_inr = upcoming_kwh * (loss - 0.002) * tariff_inr_per_kwh
 
                 if (
-                    loss >= loss_trigger_pct
-                    and projected_savings_inr > cleaning_cost_inr
+                    cumulative_loss_inr >= cleaning_cost_inr
                     and upcoming_rain < rain_wash_threshold_mm
                 ):
                     loss = 0.002
+                    cumulative_loss_inr = 0.0
                     washes += 1
 
             total_energy += clean_kwh[d] * (1.0 - loss)

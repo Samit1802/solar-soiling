@@ -146,9 +146,6 @@ function RadialSoilingGauge({ pct, actionNeeded }) {
   const tip = pt(endDeg);
   const gradId = actionNeeded ? "ov2GaugeHot" : "ov2GaugeCalm";
 
-  // 9% action line sits at 9/25 of the sweep.
-  const actionPt = pt(startDeg + sweepDeg * (9 / 25));
-
   return (
     <div className="ov2-gauge" role="img" aria-label={`Array soiling ${fmt(pct, 2)}%`}>
       <svg viewBox="0 0 220 178" className="ov2-gauge-svg" aria-hidden="true">
@@ -182,16 +179,6 @@ function RadialSoilingGauge({ pct, actionNeeded }) {
             filter="url(#ov2GaugeGlow)"
           />
         )}
-        {/* 9% action-line tick */}
-        <line
-          x1={pt(startDeg + sweepDeg * (9 / 25), r - 11).x}
-          y1={pt(startDeg + sweepDeg * (9 / 25), r - 11).y}
-          x2={actionPt.x}
-          y2={actionPt.y}
-          stroke="rgba(255,255,255,0.85)"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-        />
         {ratio > 0.004 && (
           <g className={actionNeeded ? "ov2-gauge-tip ov2-gauge-tip-pulse" : "ov2-gauge-tip"}>
             <circle cx={tip.x} cy={tip.y} r="6.5" fill="#fff" stroke="rgba(10,12,16,0.9)" strokeWidth="2" />
@@ -206,7 +193,6 @@ function RadialSoilingGauge({ pct, actionNeeded }) {
         <span className="ov2-gauge-label">soiling loss</span>
       </div>
       <span className="ov2-gauge-scale ov2-gauge-scale-l">0%</span>
-      <span className="ov2-gauge-scale ov2-gauge-scale-action">9% action</span>
       <span className="ov2-gauge-scale ov2-gauge-scale-r">25%+</span>
     </div>
   );
@@ -234,15 +220,19 @@ export function OverviewBento({
   const soilingPct = Number(s?.current_soiling_pct || 0);
   const deliveredNum = 100 - Math.min(100, Math.max(0, soilingPct));
   const deliveredAnimated = useCountUp(deliveredNum);
-  const actionNeeded = soilingPct > 9.0;
-  const overPts = Math.max(0, soilingPct - 9);
 
   const daysSinceWash = Math.max(0, Number(s?.days_since_last_wash ?? 0));
   const dailyRevLoss = Number(s?.daily_revenue_loss_inr || 0);
-  const totalRevLoss = Math.max(
-    dailyRevLoss,
-    Math.round(dailyRevLoss * Math.max(1, daysSinceWash * 0.55)),
-  );
+  const totalRevLoss =
+    s?.cumulative_loss_inr != null
+      ? Number(s.cumulative_loss_inr)
+      : Math.max(
+          dailyRevLoss,
+          Math.round(dailyRevLoss * Math.max(1, daysSinceWash * 0.55)),
+        );
+  const washCostInr = Number(s?.wash_cost_inr ?? cost ?? 0);
+  const actionNeeded = washCostInr > 0 ? totalRevLoss >= washCostInr : false;
+  const overCostInr = Math.max(0, totalRevLoss - washCostInr);
 
   const pm10Now = Number(s?.latest_pm10_ugm3 || 0);
   const dustNow = Number(s?.latest_dust_ugm3 || 0);
@@ -256,7 +246,6 @@ export function OverviewBento({
     ...rows14.map((r) => Number(r.predicted_soiling_pct || 0)),
   );
   const maxScalePct = Math.max(highestProjectedSoiling * 1.2, 15);
-  const thresholdBottomPct = (9 / maxScalePct) * 100;
   const washIdx = plan?.date
     ? Math.max(0, rows14.findIndex((x) => x.date === plan.date))
     : 0;
@@ -318,7 +307,9 @@ export function OverviewBento({
               {actionNeeded && (
                 <span className="ov2-alert-chip" role="status">
                   <AlertTriangle className="w-3.5 h-3.5" />
-                  Wash due · +{fmt(overPts, 2)} pts over the 9% line
+                  {overCostInr > 0
+                    ? `Wash due · ${money(overCostInr)} over ${money(washCostInr)} wash cost`
+                    : `Wash due · Break-even reached (${money(washCostInr)})`}
                 </span>
               )}
             </div>
@@ -330,8 +321,8 @@ export function OverviewBento({
             <p className="ov2-copy">
               It has been <strong>{daysSinceWash} days</strong> since the last wash.{" "}
               {actionNeeded
-                ? "Soiling is well past the 9% action line — every dry day erodes yield further."
-                : "Soiling remains below the 9% action line."}{" "}
+                ? `Cumulative lost revenue (${money(totalRevLoss)}) has exceeded the ${money(washCostInr)} wash cost — every dry day erodes yield further.`
+                : `Cumulative lost revenue (${money(totalRevLoss)}) is below the ${money(washCostInr)} wash cost.`}{" "}
               The optimizer&apos;s next window is{" "}
               <strong>{plan?.date ? day(plan.date, true) : "the next optimal window"}</strong>.
             </p>
@@ -445,22 +436,12 @@ export function OverviewBento({
 
         <div className="ov2-chart">
           <div className="ov2-chart-head">
-            <span className="ov2-chart-title">14-day dust build</span>
-            <span className="ov2-chart-range">{rangeLabel}</span>
+            <span className="ov2-chart-title">14-day dust build · Cumulative Loss vs Wash Cost</span>
+            <span className="ov2-chart-range">{rangeLabel} · Break-even {money(washCostInr)}</span>
           </div>
 
           <div className="ov2-chart-stage">
             <div className="ov2-bars-box">
-            <div
-              className="ov2-threshold"
-              style={{ bottom: `${thresholdBottomPct}%` }}
-              aria-hidden="true"
-            >
-              <span className="ov2-threshold-label">9% action line</span>
-              {soilingPct > 9 && (
-                <span className="ov2-threshold-over">+{fmt(overPts, 2)}% over</span>
-              )}
-            </div>
 
             {washIdx >= 0 && rows14.length > 0 && (
               <span
@@ -541,6 +522,8 @@ export function OverviewBento({
                     : "Dry"}
                   {" · cum. loss "}
                   {money(focusRow.cumulative_loss_inr || plan?.savings || 0)}
+                  {" / "}
+                  {money(washCostInr)} wash cost
                 </span>
               </>
             ) : (

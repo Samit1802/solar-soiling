@@ -731,6 +731,18 @@ def _compute_site_status(site_id: str, tariff_inr_per_kwh: float = 6.5, system_s
     soiling_pct = round(current_soiling_loss * 100, 2)
     quality_flag = latest["quality_flag"] if "quality_flag" in latest.keys() and latest["quality_flag"] else "VALID"
     filtered_anomalies_count = int(anomalies_row["cnt"]) if anomalies_row else 0
+    actual_days_since_wash = int(plant["days_since_last_wash"]) if recalibrate_pending else days_since_wash
+    wash_cost_inr = scale_to_wash_cost_inr(system_scale, site_id=site_id)
+    cumulative_loss_inr = (
+        round(daily_revenue_loss_inr * max(1.0, actual_days_since_wash * 0.55), 2)
+        if daily_revenue_loss_inr > 0
+        else 0.0
+    )
+    status_badge = (
+        "Action Needed"
+        if (wash_cost_inr > 0 and cumulative_loss_inr >= wash_cost_inr)
+        else ("Moderate" if (wash_cost_inr > 0 and cumulative_loss_inr >= 0.4 * wash_cost_inr) else "Clean")
+    )
 
     return {
         "site_id": site_id,
@@ -743,7 +755,7 @@ def _compute_site_status(site_id: str, tariff_inr_per_kwh: float = 6.5, system_s
         "base_clean_baseline_pr": round(base_pr, 4),
         "commissioning_year": comm_year,
         "last_wash_date": str(plant["last_wash_at"])[:10] if plant["last_wash_at"] else None,
-        "days_since_last_wash": int(plant["days_since_last_wash"]) if recalibrate_pending else days_since_wash,
+        "days_since_last_wash": actual_days_since_wash,
         "recalibrate_on_next_clean": recalibrate_pending,
         "latest_measured_power_kw": round(float(latest["measured_power_kw"]) * system_scale, 2),
         "latest_expected_clean_kw": round(float(latest["expected_clean_kw"]) * system_scale, 2),
@@ -753,11 +765,12 @@ def _compute_site_status(site_id: str, tariff_inr_per_kwh: float = 6.5, system_s
         "last_24h_actual_kwh": round(meas_24h_kwh * system_scale, 2),
         "last_24h_lost_kwh": daily_energy_loss_kwh,
         "daily_revenue_loss_inr": daily_revenue_loss_inr,
-        "wash_cost_inr": scale_to_wash_cost_inr(system_scale, site_id=site_id),
+        "cumulative_loss_inr": cumulative_loss_inr,
+        "wash_cost_inr": wash_cost_inr,
         "model_source": active_forecaster_name(site_id),
         "latest_pm10_ugm3": latest["pm10_ugm3"],
         "latest_dust_ugm3": latest["dust_ugm3"],
-        "status_badge": "Clean" if soiling_pct < 4.0 else ("Moderate" if soiling_pct < 9.0 else "Action Needed"),
+        "status_badge": status_badge,
     }
 
 
@@ -1105,6 +1118,7 @@ def _compute_recommendation(
 
     cumulative_loss_inr = 0.0
     recommended_date = None
+    breakeven_date = None
     break_even_day_index = None
     rain_skip_reason = None
 
@@ -1115,6 +1129,9 @@ def _compute_recommendation(
         d["net_benefit_inr"] = round(cumulative_loss_inr - cleaning_cost_inr, 2)
 
         upcoming_rain = sum(x["forecast_rain_mm"] for x in days[idx : min(len(days), idx + 4)])
+
+        if breakeven_date is None and cumulative_loss_inr >= cleaning_cost_inr:
+            breakeven_date = d["date"]
 
         if break_even_day_index is None and cumulative_loss_inr >= cleaning_cost_inr:
             if upcoming_rain >= 5.0:
@@ -1149,8 +1166,11 @@ def _compute_recommendation(
         "model_source": forecast["model_source"],
         "recommendation": action,
         "recommended_date": recommended_date,
+        "breakeven_date": breakeven_date,
         "estimated_net_savings_inr": round(max(0.0, net_savings_inr), 2),
+        "wash_cost_inr": cleaning_cost_inr,
         "cleaning_cost_inr": cleaning_cost_inr,
+        "cumulative_loss_inr": round(total_14d_uncleaned_loss_inr, 2),
         "projected_14d_uncleaned_loss_inr": round(total_14d_uncleaned_loss_inr, 2),
         "reason": reason,
         "daily_economics": days,

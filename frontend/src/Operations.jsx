@@ -752,7 +752,7 @@ export function PlantSettingsTab({
             Operator &amp; alert contact
           </h2>
           <p className="da-card-sub">
-            Primary on-site O&amp;M contact for wash dispatch and threshold alerts
+            Primary on-site O&amp;M contact for wash dispatch and break-even alerts
           </p>
         </div>
 

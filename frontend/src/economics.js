@@ -38,6 +38,8 @@ export function project(days, cost, tariff, baseline) {
   const wash = rows.find(
     (r) => r.cumulative_loss_inr >= cost && r.rainWindow < 5,
   );
+  const breakevenRow = rows.find((r) => r.cumulative_loss_inr >= cost);
+  const breakevenDate = baseline?.breakeven_date ?? breakevenRow?.date ?? null;
   const date = baseline ? baseline.recommended_date : wash?.date;
   const savings =
     baseline?.estimated_net_savings_inr ?? Math.max(0, wash?.net ?? 0);
@@ -48,7 +50,15 @@ export function project(days, cost, tariff, baseline) {
       : cumulative < cost
         ? "Projected losses stay below the wash cost."
         : "Forecast rain may clean the array. Hold off on a paid wash.");
-  return { rows, date, savings, reason };
+  return {
+    rows,
+    date,
+    breakevenDate,
+    washCostInr: baseline?.wash_cost_inr ?? cost,
+    cumulativeLossInr: baseline?.cumulative_loss_inr ?? cumulative,
+    savings,
+    reason,
+  };
 }
 export function hourly(history) {
   if (!history?.latest_timestamp) return [];
