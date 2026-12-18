@@ -610,8 +610,26 @@ export function PlantSettingsTab({
                 max="1000000000"
                 step="any"
                 aria-label="Wash cost"
-                value={draft?.cost ?? profile?.cost ?? 15000}
-                onChange={(e) => setDraft({ ...draft, cost: e.target.value })}
+                value={draft?.cost ?? status?.wash_cost_inr ?? profile?.cost ?? 15000}
+                onChange={(e) => {
+                  const nextVal = e.target.value;
+                  setDraft({ ...draft, cost: nextVal });
+                }}
+                onBlur={async (e) => {
+                  const num = Number(e.target.value);
+                  if (!demo && Number.isFinite(num) && num > 0 && num <= 1e9) {
+                    try {
+                      await request(
+                        `/api/plants/${encodeURIComponent(site)}/wash-cost`,
+                        { wash_cost_inr: num },
+                        "PATCH",
+                      );
+                      void refresh();
+                    } catch {
+                      // Keep client-side draft active even if persist fails
+                    }
+                  }
+                }}
               />
             </span>
           </label>
@@ -632,7 +650,25 @@ export function PlantSettingsTab({
                 ? "Custom tariff / wash cost active for ROI calculations."
                 : "Enter positive numbers within range."}
             </span>
-            <button type="button" className="ov2-btn-ghost da-btn-sm" onClick={() => setDraft({})}>
+            <button
+              type="button"
+              className="ov2-btn-ghost da-btn-sm"
+              onClick={async () => {
+                setDraft({});
+                if (!demo && profile?.cost) {
+                  try {
+                    await request(
+                      `/api/plants/${encodeURIComponent(site)}/wash-cost`,
+                      { wash_cost_inr: profile.cost },
+                      "PATCH",
+                    );
+                    void refresh();
+                  } catch {
+                    // Ignore reset persist failure
+                  }
+                }
+              }}
+            >
               Reset defaults
             </button>
           </div>

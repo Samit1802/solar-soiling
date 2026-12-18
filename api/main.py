@@ -633,11 +633,27 @@ def estimate_current_soiling(conn, site_id: str, packet: TelemetryPacket, qualit
 
 def scale_to_wash_cost_inr(system_scale: float, site_id: Optional[str] = None) -> float:
     """
-    Maps system_scale to realistic array wash cost (INR):
+    Maps system_scale to realistic array wash cost (INR), preferring the
+    persisted wash_cost_inr in SQLite `plants` when `site_id` matches its
+    configured scale:
       - 5 kW Rooftop (scale=1.0): ₹500
       - 50 kW Commercial (scale=10.0): ₹1,500
       - 3 MW Utility Plant (scale=600.0): ₹15,000 (600 x ₹25)
     """
+    if site_id:
+        try:
+            conn = get_db_conn()
+            row = conn.execute(
+                "SELECT wash_cost_inr, system_scale FROM plants WHERE plant_id = ?",
+                (site_id,),
+            ).fetchone()
+            conn.close()
+            if row and row["wash_cost_inr"] is not None:
+                plant_scale = float(row["system_scale"] or 1.0)
+                if abs(system_scale - plant_scale) < 1e-6:
+                    return float(row["wash_cost_inr"])
+        except Exception:
+            pass
     if abs(system_scale - 1.0) < 1e-6:
         return 500.0
     if abs(system_scale - 10.0) < 1e-6:
@@ -1143,6 +1159,9 @@ def _compute_recommendation(
                 break_even_day_index = idx
                 recommended_date = d["date"]
 
+    for idx, d in enumerate(days):
+        d["is_wash_day"] = break_even_day_index is not None and idx == break_even_day_index
+
     total_14d_uncleaned_loss_inr = sum(d["predicted_lost_kwh"] * tariff_inr_per_kwh for d in days)
 
     if recommended_date is not None:
@@ -1338,6 +1357,11 @@ def get_fleet_overview(
 
     for s in sites:
         sid = s["site_id"]
+        site_cost = (
+            cleaning_cost_inr
+            if cleaning_cost_inr is not None
+            else scale_to_wash_cost_inr(system_scale, site_id=sid)
+        )
         st = _compute_site_status(
             sid,
             tariff_inr_per_kwh=tariff_inr_per_kwh,
@@ -1345,7 +1369,7 @@ def get_fleet_overview(
         )
         rec = _compute_recommendation(
             sid,
-            cleaning_cost_inr=resolved_cost,
+            cleaning_cost_inr=site_cost,
             tariff_inr_per_kwh=tariff_inr_per_kwh,
             system_scale=system_scale,
         )
@@ -1393,6 +1417,32 @@ def get_soiling_forecast(
 ):
     _require_plant_access(site_id, current_user["id"])
     return _generate_14d_projection(site_id=site_id, horizon_days=days, system_scale=system_scale)
+
+
+class WashCostUpdateRequest(BaseModel):
+    wash_cost_inr: float = Field(..., gt=0, le=1e9)
+
+
+@app.patch("/api/plants/{plant_id}/wash-cost")
+def update_plant_wash_cost(
+    plant_id: str,
+    req: WashCostUpdateRequest,
+    current_user: dict = Depends(get_current_user),
+):
+    _require_plant_access(plant_id, current_user["id"])
+    conn = get_db_conn()
+    now_iso = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    conn.execute(
+        "UPDATE plants SET wash_cost_inr = ?, updated_at = ? WHERE plant_id = ?",
+        (float(req.wash_cost_inr), now_iso, plant_id),
+    )
+    conn.commit()
+    conn.close()
+    return {
+        "status": "ok",
+        "plant_id": plant_id,
+        "wash_cost_inr": float(req.wash_cost_inr),
+    }
 
 
 @app.get("/recommendation")

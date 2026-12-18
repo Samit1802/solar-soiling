@@ -122,7 +122,7 @@ function profileKeyFromScale(scale) {
 async function loadFleetAndSite([target, systemProfile, token]) {
   if (!token) return null;
   const profile = profiles[systemProfile];
-  const params = `cleaning_cost_inr=${profile.cost}&tariff_inr_per_kwh=6.5&system_scale=${profile.scale}`;
+  const params = `tariff_inr_per_kwh=6.5&system_scale=${profile.scale}`;
   let plantsResp;
   let fleet;
   try {
@@ -537,13 +537,14 @@ function Dashboard({
   const [manualLogs, setManualLogs] = useState([]);
   const [kwhBusy, setKwhBusy] = useState(false);
 
-  const cost = Number(draft.cost ?? profile.cost);
+  const baseCost = Number(status?.wash_cost_inr ?? profile.cost);
+  const cost = Number(draft.cost ?? baseCost);
   const tariff = Number(draft.tariff ?? 6.5);
   const valid = cost > 0 && cost <= 1e9 && tariff > 0 && tariff <= 1e5;
-  const changed = valid && (cost !== profile.cost || tariff !== 6.5);
+  const changed = valid && (cost !== baseCost || tariff !== 6.5);
   const plan = project(
     rec.daily_economics,
-    valid ? cost : profile.cost,
+    valid ? cost : baseCost,
     valid ? tariff : 6.5,
     changed ? null : rec,
   );
@@ -618,7 +619,7 @@ function Dashboard({
           status={status}
           forecast={forecast}
           plan={plan}
-          cost={valid ? cost : profile.cost}
+          cost={valid ? cost : baseCost}
           tariff={valid ? tariff : 6.5}
           kwhInput={kwhInput}
           setKwhInput={setKwhInput}
@@ -716,7 +717,7 @@ function Dashboard({
           profile={profile}
           valid={valid}
           changed={changed}
-          cost={valid ? cost : profile.cost}
+          cost={valid ? cost : baseCost}
           tariff={valid ? tariff : 6.5}
           status={status}
           fleet={fleet}

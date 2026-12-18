@@ -230,7 +230,7 @@ export function OverviewBento({
           dailyRevLoss,
           Math.round(dailyRevLoss * Math.max(1, daysSinceWash * 0.55)),
         );
-  const washCostInr = Number(s?.wash_cost_inr ?? cost ?? 0);
+  const washCostInr = Number(plan?.washCostInr ?? cost ?? s?.wash_cost_inr ?? 0);
   const actionNeeded = washCostInr > 0 ? totalRevLoss >= washCostInr : false;
   const overCostInr = Math.max(0, totalRevLoss - washCostInr);
 
@@ -247,8 +247,8 @@ export function OverviewBento({
   );
   const maxScalePct = Math.max(highestProjectedSoiling * 1.2, 15);
   const washIdx = plan?.date
-    ? Math.max(0, rows14.findIndex((x) => x.date === plan.date))
-    : 0;
+    ? rows14.findIndex((x) => x.date === plan.date)
+    : -1;
   const rangeLabel =
     rows14.length >= 2
       ? `${day(rows14[0].date)} – ${day(rows14[rows14.length - 1].date)}`
@@ -279,8 +279,13 @@ export function OverviewBento({
   const lastUpdatedLabel = s?.last_updated ? s.last_updated.replace("T", " ") : "Live";
   const modelLabel = forecast?.model_source || s?.model_source || "XGBoost Forecaster";
 
-  const focusRow = hoveredBar != null && rows14[hoveredBar] ? rows14[hoveredBar] : rows14[washIdx];
-  const focusIsWash = focusRow && rows14.indexOf(focusRow) === washIdx;
+  const focusRow =
+    hoveredBar != null && rows14[hoveredBar]
+      ? rows14[hoveredBar]
+      : rows14[washIdx >= 0 ? washIdx : 0];
+  const focusIsWash = Boolean(
+    focusRow && washIdx >= 0 && rows14.indexOf(focusRow) === washIdx,
+  );
 
   return (
     <div className="ov2">
