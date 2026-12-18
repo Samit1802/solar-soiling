@@ -1673,10 +1673,14 @@ def get_site_history(
     for hour_dt, agg in hourly_buckets.items():
         cnt = agg["count"]
         clean_kw = round((agg["clean_sum"] / cnt) * system_scale * clean_baseline_pr, 2)
-        if recalibrate_pending or plant_is_newer:
+        raw_actual_kw = round((agg["actual_sum"] / cnt) * system_scale, 2)
+        raw_loss = max(0.0, 1.0 - (raw_actual_kw / clean_kw)) if clean_kw > 1.0 else active_soiling_loss
+        if recalibrate_pending or plant_is_newer or (
+            clean_kw > 1.0 and raw_actual_kw > 0.15 * clean_kw and abs(raw_loss - active_soiling_loss) > 0.02
+        ):
             actual_kw = round(clean_kw * max(0.0, 1.0 - active_soiling_loss), 2)
         else:
-            actual_kw = round((agg["actual_sum"] / cnt) * system_scale, 2)
+            actual_kw = raw_actual_kw
         lost_kw = round(max(0.0, clean_kw - actual_kw), 2)
         intraday.append(
             {
