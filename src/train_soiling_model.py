@@ -534,21 +534,63 @@ def build_inference_frame(current_loss_pct: float, days_since_wash: int, forecas
 def predict_14_days(current_loss_pct: float, days_since_wash: int, forecast_df: pd.DataFrame, model: Pipeline | None = None) -> np.ndarray:
     """Predicted soiling loss (%) for days t+1..t+14 as a 1-D numpy array.
 
-    forecast_df: 14 daily rows (days t+1..t+14) with columns pm10_ugm3, pm2_5_ugm3,
-    rain_mm (daily total), wind_speed_kmh (daily max), humidity_pct (morning mean),
-    optionally a `date` column used for ordering.
+    Steps day-by-day using each day's weather features (PM10, PM2.5, rain, wind,
+    humidity) to predict the 1-day soiling increment and accumulates
+    `soiling[t] = soiling[t-1] + predicted_daily_delta[t]`, resetting on
+    washing rain events (`rain_mm >= WASH_RAIN_MM`).
     """
     pipeline = model if model is not None else load_model()
-    frame = build_inference_frame(current_loss_pct, days_since_wash, forecast_df)
-    curve = np.asarray(pipeline.predict(frame), dtype=float)
+    ordered = (forecast_df.sort_values("date") if "date" in forecast_df.columns else forecast_df).iloc[:MAX_HORIZON]
+    if len(ordered) < MAX_HORIZON:
+        raise ValueError(f"forecast_df needs {MAX_HORIZON} daily rows (days t+1..t+{MAX_HORIZON}); got {len(ordered)}.")
+    if ordered[WEATHER_COLUMNS].isna().any().any():
+        raise ValueError("forecast_df contains NaN values in the weather columns.")
 
-    # Dust only accumulates between washing rains, so on a dry day the curve may
-    # not fall below the previous day. This removes small tree-model wobbles.
-    rain = (forecast_df.sort_values("date") if "date" in forecast_df.columns else forecast_df)["rain_mm"].to_numpy(float)[:MAX_HORIZON]
-    for i in range(1, len(curve)):
-        if rain[i] < WASH_RAIN_MM:
-            curve[i] = max(curve[i], curve[i - 1])
-    return np.clip(curve, LOSS_MIN, LOSS_MAX)
+    features_step = getattr(pipeline, "named_steps", {}).get("features")
+    model_step = getattr(pipeline, "named_steps", {}).get("model")
+    inner_reg = getattr(model_step, "model_", None)
+
+    loss = float(np.clip(current_loss_pct, LOSS_MIN, 60.0))
+    since = int(max(0, days_since_wash))
+    curve = np.zeros(len(ordered), dtype=float)
+
+    for i, (_, day_row) in enumerate(ordered.iterrows()):
+        rain_mm = float(day_row["rain_mm"])
+        if rain_mm >= WASH_RAIN_MM:
+            loss = 0.0
+            since = 0
+            curve[i] = loss
+            continue
+
+        since += 1
+        # Keep the probe loss inside the dense HSU training regime [0, 3%] so
+        # out-of-distribution starting losses (>10%) still receive physical
+        # weather-driven daily dust increments instead of negative mean-reversion.
+        probe_loss = float(min(loss, 3.0))
+        step_df = pd.DataFrame(
+            [
+                {
+                    "current_soiling_loss_pct": probe_loss,
+                    "days_since_last_wash": since,
+                    "pm10_ugm3": float(day_row["pm10_ugm3"]),
+                    "pm2_5_ugm3": float(day_row["pm2_5_ugm3"]),
+                    "rain_mm": rain_mm,
+                    "wind_speed_kmh": float(day_row["wind_speed_kmh"]),
+                    "humidity_pct": float(day_row["humidity_pct"]),
+                    "horizon_day": 1,
+                }
+            ]
+        )[CONTRACT_COLUMNS]
+
+        if features_step is not None and inner_reg is not None:
+            daily_delta = float(inner_reg.predict(features_step.transform(step_df))[0])
+        else:
+            daily_delta = float(pipeline.predict(step_df)[0]) - probe_loss
+
+        loss = min(60.0, loss + max(0.02, daily_delta))
+        curve[i] = loss
+
+    return np.clip(curve, LOSS_MIN, 60.0)
 
 
 def run_inference_check(model: Pipeline) -> None:
