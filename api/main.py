@@ -1640,22 +1640,6 @@ def get_site_history(
     conn_p.close()
     clean_baseline_pr = _plant_effective_pr(plant)
 
-    intraday = []
-    for hour_dt, agg in hourly_buckets.items():
-        cnt = agg["count"]
-        clean_kw = round((agg["clean_sum"] / cnt) * system_scale * clean_baseline_pr, 2)
-        actual_kw = round((agg["actual_sum"] / cnt) * system_scale, 2)
-        lost_kw = round(max(0.0, clean_kw - actual_kw), 2)
-        intraday.append(
-            {
-                "time": hour_dt.strftime("%H:%M"),
-                "clean_kw": clean_kw,
-                "actual_kw": actual_kw,
-                "lost_kw": lost_kw,
-                "ghi": round(agg["ghi_sum"] / cnt, 1),
-            }
-        )
-
     daily = []
     for day_date, agg in daily_buckets.items():
         date_str = day_date.strftime("%Y-%m-%d")
@@ -1671,11 +1655,39 @@ def get_site_history(
             }
         )
 
-    if daily and (
-        int(plant["recalibrate_on_next_clean"] or 0) == 1
-        or (plant["updated_at"] and str(plant["updated_at"]) >= str(latest_row["timestamp"]))
-    ):
+    recalibrate_pending = int(plant["recalibrate_on_next_clean"] or 0) == 1
+    plant_is_newer = bool(
+        plant["updated_at"] and str(plant["updated_at"]) >= str(latest_row["timestamp"])
+    )
+    if daily and (recalibrate_pending or plant_is_newer):
         daily[-1]["soiling_pct"] = round(float(plant["current_soiling_loss_pct"]), 2)
+
+    if recalibrate_pending or plant_is_newer:
+        active_soiling_loss = float(plant["current_soiling_loss_pct"] or 0.0) / 100.0
+    elif daily:
+        active_soiling_loss = float(daily[-1]["soiling_pct"]) / 100.0
+    else:
+        active_soiling_loss = 0.0
+
+    intraday = []
+    for hour_dt, agg in hourly_buckets.items():
+        cnt = agg["count"]
+        clean_kw = round((agg["clean_sum"] / cnt) * system_scale * clean_baseline_pr, 2)
+        if recalibrate_pending or plant_is_newer:
+            actual_kw = round(clean_kw * max(0.0, 1.0 - active_soiling_loss), 2)
+        else:
+            actual_kw = round((agg["actual_sum"] / cnt) * system_scale, 2)
+        lost_kw = round(max(0.0, clean_kw - actual_kw), 2)
+        intraday.append(
+            {
+                "date": hour_dt.strftime("%Y-%m-%d"),
+                "time": hour_dt.strftime("%H:%M"),
+                "clean_kw": clean_kw,
+                "actual_kw": actual_kw,
+                "lost_kw": lost_kw,
+                "ghi": round(agg["ghi_sum"] / cnt, 1),
+            }
+        )
 
     cleaning_events = [
         {

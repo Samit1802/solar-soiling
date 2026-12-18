@@ -69,7 +69,7 @@ export function hourly(history) {
     .map((r) => {
       if (r.time > time) date.setUTCDate(date.getUTCDate() - 1);
       time = r.time;
-      const stamp = date.toISOString().slice(0, 10);
+      const stamp = r.date || date.toISOString().slice(0, 10);
       return {
         ...r,
         date: stamp,
