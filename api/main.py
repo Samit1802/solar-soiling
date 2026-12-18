@@ -327,8 +327,8 @@ async def lifespan(app: FastAPI):
 # 3. FASTAPI APP & CORS
 # ==========================================
 app = FastAPI(
-    title="Solar Soiling & Cleaning Optimizer API",
-    description="Real-time telemetry ingestion, ML/physics soiling forecast, multi-site fleet monitor, and alert dispatcher.",
+    title="Solglint — PV Soiling & Wash Forecast API",
+    description="Solglint real-time telemetry ingestion, ML/physics soiling forecast, multi-site fleet monitor, and alert dispatcher.",
     version="1.1.0",
     lifespan=lifespan,
 )
@@ -1410,7 +1410,7 @@ def send_maintenance_alert(req: AlertRequest, current_user: dict = Depends(get_c
 
     scaled_daily_loss = st["daily_revenue_loss_inr"] * req.system_scale
     message_text = (
-        f"☀️ *SolarClean AI Maintenance Alert*\n"
+        f"☀️ *Solglint Maintenance Alert*\n"
         f"• *Site:* {req.site_id.upper()} ({st['city'].title()})\n"
         f"• *Current Soiling:* {st['current_soiling_pct']}% ({st['status_badge']})\n"
         f"• *Daily Revenue Lost:* ₹{scaled_daily_loss:.1f}/day\n"

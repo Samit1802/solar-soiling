@@ -81,7 +81,7 @@ export function SolarBootSequence({ waitingForData = false, onComplete, onSkip }
               sub: "Running XGBoost soiling diagnostics across 3 MW.",
             }
           : {
-              title: "SolarClean AI",
+              title: "Solglint",
               sub: waitingForData
                 ? "Finalizing XGBoost forecast..."
                 : "Grid sync complete — entering live telemetry.",
@@ -94,7 +94,7 @@ export function SolarBootSequence({ waitingForData = false, onComplete, onSkip }
     <div
       role="status"
       aria-live="polite"
-      aria-label="SolarClean AI boot sequence"
+      aria-label="Solglint boot sequence"
       className="fixed inset-0 z-50 bg-[#050608] text-white overflow-hidden select-none"
     >
       {/* Top-left chiaroscuro studio spotlight */}
@@ -119,7 +119,7 @@ export function SolarBootSequence({ waitingForData = false, onComplete, onSkip }
 
       {/* Top HUD Metadata */}
       <div className="relative z-10 flex items-center justify-between px-8 sm:px-12 pt-8 sm:pt-10 text-[11px] font-mono uppercase tracking-[0.2em] text-white/60">
-        <span>SOLARCLEAN AI // JODHPUR 3 MW</span>
+        <span>SOLGLINT // JODHPUR 3 MW</span>
         <span>
           {stage === 1 && `MODULES IN PLACE: ${modulesLocked}/12`}
           {stage === 2 && `48.1° TILT • EFFICIENCY: ${efficiencyPct}%`}
@@ -209,7 +209,7 @@ export function SolarBootSequence({ waitingForData = false, onComplete, onSkip }
         {/* Stage 4 Center Brand Mark */}
         {stage === 4 && (
           <div className="mt-2 text-xs font-mono tracking-[0.32em] text-amber-300 uppercase">
-            SOLARCLEAN AI
+            SOLGLINT
           </div>
         )}
       </div>

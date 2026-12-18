@@ -23,7 +23,7 @@ import { ScrollProgressBar } from "./ScrollReveal";
 import { useScrollProgressAndParallax } from "./useScrollProgress";
 import { SoffitBackground } from "./SoffitBackground";
 
-const API_BASE = import.meta.env.VITE_API_BASE || "http://127.0.0.1:8000";
+const API_BASE = import.meta.env.VITE_API_BASE || (import.meta.env.DEV ? "" : "http://127.0.0.1:8000");
 const TOKEN_KEY = "solarclean_jwt";
 const CITIES = ["jodhpur", "mumbai", "kolkata", "calicut", "bhopal", "surat", "hamirpur"];
 const PROVIDERS = [
@@ -180,9 +180,7 @@ function TopNav({
         {/* Left: Brand Mark */}
         <div className="flex items-center gap-2 shrink-0">
           <SolarCleanLogo width={30} height={30} />
-          <span className="da-brand">
-            SolarClean <span className="da-brand-ai">AI</span>
-          </span>
+          <span className="da-brand">Solglint</span>
         </div>
 
         {/* Center: Clean Inline Tab Links */}
@@ -887,7 +885,7 @@ export default function App() {
     setWashBusy(true);
     try {
       const res = await request(`/api/plants/${encodeURIComponent(site)}/wash`, {
-        notes: "Manual water rinse via SolarClean AI",
+        notes: "Manual water rinse via Solglint",
       });
       setWashBanner(
         `Wash logged (${res.cleaned_at}) — soiling reset to 0.0% and baseline PR auto-recalibration armed.`,
@@ -987,7 +985,7 @@ export default function App() {
         ) : data?.empty ? (
           <section className="bento-card p-6 flex flex-wrap items-center justify-between gap-4">
             <div>
-              <strong className="text-base text-white">Welcome to SolarClean AI</strong>
+              <strong className="text-base text-white">Welcome to Solglint</strong>
               <p className="m-0 mt-1 text-sm text-slate-400">
                 Connect your first inverter or simulator plant to start Day-1 HSU soiling estimation and wash ROI tracking.
               </p>
@@ -1026,7 +1024,7 @@ export default function App() {
           />
         ) : null}
         <footer className="mt-12 border-t border-white/15 py-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-300">
-          <span>SolarClean AI &bull; Jodhpur 3 MW Utility Plant</span>
+          <span>Solglint &bull; PV Soiling &amp; Wash Forecast &bull; Jodhpur 3 MW</span>
           <a
             href="tel:+917878137821"
             className="text-white hover:text-[#F27457] font-medium no-underline transition-colors"

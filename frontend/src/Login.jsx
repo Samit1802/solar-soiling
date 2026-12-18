@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import solarHeroImg from "./assets/solar-hero.jpg";
 
-const API_BASE = import.meta.env.VITE_API_BASE || "http://127.0.0.1:8000";
+const API_BASE = import.meta.env.VITE_API_BASE || (import.meta.env.DEV ? "" : "http://127.0.0.1:8000");
 
 export function SolarCleanLogo({ variant = "default", width = 36, height = 36 }) {
   const isCoral = variant === "coral";
@@ -188,7 +188,11 @@ export function Login({ onAuthenticated }) {
       localStorage.setItem("solarclean_jwt", data.access_token);
       onAuthenticated(data.access_token, data.user);
     } catch (err) {
-      setErrorMsg(err.message || "Unable to reach authentication server.");
+      if (err instanceof TypeError) {
+        setErrorMsg("Unable to reach authentication server (port 8000). Check that the backend is running.");
+      } else {
+        setErrorMsg(err.message || "Unable to reach authentication server.");
+      }
     } finally {
       setLoading(false);
     }
@@ -205,7 +209,7 @@ export function Login({ onAuthenticated }) {
     <div
       ref={stageRef}
       className="glass-stage"
-      aria-label="SolarClean AI Authentication"
+      aria-label="Solglint Authentication"
       onMouseMove={handlePointerMove}
       onMouseLeave={handlePointerLeave}
     >
@@ -222,9 +226,7 @@ export function Login({ onAuthenticated }) {
         <header className="glass-topbar flex items-center justify-between gap-4">
           <div className="solar-wordmark flex items-center gap-2.5">
             <SolarCleanLogo />
-            <span>
-              SolarClean <b>AI</b>
-            </span>
+            <span>Solglint</span>
           </div>
 
           <div className="glass-mode-pill" role="tablist" aria-label="Authentication mode">
@@ -377,7 +379,7 @@ export function Login({ onAuthenticated }) {
         </main>
 
         <footer className="glass-footer flex flex-wrap items-center justify-between gap-3 px-6">
-          <span>SolarClean AI &bull; Jodhpur 3 MW Utility Plant</span>
+          <span>Solglint &bull; PV Soiling &amp; Wash Forecast</span>
           <a
             href="tel:+917878137821"
             className="text-white/90 hover:text-[#F27457] font-medium no-underline transition-colors"

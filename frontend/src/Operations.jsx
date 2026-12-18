@@ -70,7 +70,7 @@ export function ForecastRoiCard({
   }
 
   async function sendAlert() {
-    const preview = `${demo ? "Demo · " : ""}SolarClean AI · ${site}\nSoiling loss: ${status.current_soiling_pct}%\n${plan.date ? "Wash on " + day(plan.date, true) : "Hold wash"} · Net Profit: ${money(netProfit)}\nWash cost ${money(cost)} · Tariff ${money(tariff, 2)}/kWh`;
+    const preview = `${demo ? "Demo · " : ""}Solglint · ${site}\nSoiling loss: ${status.current_soiling_pct}%\n${plan.date ? "Wash on " + day(plan.date, true) : "Hold wash"} · Net Profit: ${money(netProfit)}\nWash cost ${money(cost)} · Tariff ${money(tariff, 2)}/kWh`;
     if (demo) {
       setMessage({
         title: "WhatsApp preview",

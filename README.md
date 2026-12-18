@@ -1,6 +1,6 @@
-# ☀️ SolarClean AI — Solar Soiling Intelligence & O&M Command Center
+# ☀️ Solglint — PV Soiling & Wash Forecast
 
-**SolarClean AI** is a full-stack industrial SCADA dashboard, physics-informed digital twin, and predictive maintenance platform built to monitor dust accumulation (soiling loss) on solar PV arrays and optimize cleaning schedules based on real-time weather, air quality, and wash economics.
+**Solglint** is a full-stack industrial SCADA dashboard, physics-informed digital twin, and predictive maintenance platform built to monitor dust accumulation (soiling loss) on solar PV arrays and optimize cleaning schedules based on real-time weather, air quality, and wash economics.
 
 Originally engineered and validated against a **3 MW utility solar power plant in Jodhpur, Rajasthan**, the platform scales seamlessly across **5 kW Residential Rooftop**, **50 kW Commercial**, and **3 MW Utility-Scale** deployments, and is architected for standalone edge execution on an **Arduino Uno Q (4GB RAM)**[cite: 6, 8].
 
