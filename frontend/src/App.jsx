@@ -629,6 +629,7 @@ function Dashboard({
           busy={busy}
           onOpenWashModal={() => washDialogRef.current?.showModal()}
           onOpenForecast={() => setActiveTab("forecast")}
+          onOpenInverters={() => setActiveTab("inverters")}
           animateEntrance={animateOverviewEntrance}
         />
       );

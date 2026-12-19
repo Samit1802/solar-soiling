@@ -216,11 +216,30 @@ export function InvertersWashLogTab({ history, site, demo, status, manualLogs, o
   const [deleteBusy, setDeleteBusy] = useState(false);
   const rows = history ? auditRows(history) : [];
   const fleetAvg = Number(status?.current_soiling_pct || 0);
-  const inverters = INVERTER_OFFSETS.map((inv) => {
-    const val = Math.max(0, Number((fleetAvg + inv.delta).toFixed(2)));
-    const aboveAvg = val > fleetAvg + 0.15;
-    return { id: inv.id, pct: val, aboveAvg };
-  });
+  const apiInverters = Array.isArray(status?.inverters) && status.inverters.length > 0
+    ? status.inverters
+    : null;
+  const inverters = apiInverters
+    ? apiInverters.map((inv) => ({
+        id: inv.inverter_id,
+        pct: Number(inv.soiling_pct ?? 0),
+        devPct: Number(inv.deviation_from_median_pct ?? 0),
+        status: inv.status || "NORMAL",
+        excluded: Boolean(inv.excluded_from_soiling),
+        measuredKw: Number(inv.measured_kw ?? 0),
+      }))
+    : INVERTER_OFFSETS.map((inv) => {
+        const val = Math.max(0, Number((fleetAvg + inv.delta).toFixed(2)));
+        return {
+          id: inv.id,
+          pct: val,
+          devPct: Number((-inv.delta).toFixed(2)),
+          status: "NORMAL",
+          excluded: false,
+          measuredKw: 0,
+        };
+      });
+  const outlierCount = Number(status?.outlier_count || inverters.filter((i) => i.excluded).length);
   const maxBar = Math.max(8, fleetAvg * 1.4, ...inverters.map((i) => i.pct));
 
   return (
@@ -262,47 +281,72 @@ export function InvertersWashLogTab({ history, site, demo, status, manualLogs, o
                 String-group soiling relative to the fleet average ({fmt(fleetAvg, 2)}%)
               </p>
             </div>
-            <span className="ov2-pill ov2-pill-calm">
+            <span className={outlierCount > 0 ? "ov2-pill ov2-pill-hot" : "ov2-pill ov2-pill-calm"}>
               <i aria-hidden="true" />
-              Fleet average {fmt(fleetAvg, 2)}%
+              {outlierCount > 0
+                ? `${outlierCount} flagged · excluded`
+                : `Fleet median ${fmt(fleetAvg, 2)}%`}
             </span>
           </div>
 
           <div className="da-inv-grid">
             {inverters.map((inv) => {
-              const widthPct = Math.min(100, Math.max(6, (inv.pct / maxBar) * 100));
-              const driftDelta = inv.pct - fleetAvg;
+              const widthPct =
+                inv.status === "OFFLINE"
+                  ? 4
+                  : Math.min(100, Math.max(6, (inv.pct / maxBar) * 100));
+              const isFlagged = inv.excluded;
+              const isOffline = inv.status === "OFFLINE";
+              const pillCls = isOffline
+                ? "ov2-pill ov2-pill-muted"
+                : isFlagged
+                  ? "ov2-pill ov2-pill-hot"
+                  : "ov2-pill ov2-pill-calm";
+              const pillLabel = isOffline
+                ? "OFFLINE"
+                : isFlagged
+                  ? "LIKELY FAULT / SHADING"
+                  : "NORMAL";
               return (
-                <div key={inv.id} className={"da-inv" + (inv.aboveAvg ? " is-hot" : "")}>
+                <div
+                  key={inv.id}
+                  className={
+                    "da-inv" +
+                    (isOffline ? " is-offline" : isFlagged ? " is-hot" : "")
+                  }
+                >
                   <div className="da-inv-top">
                     <span className="da-inv-id">
                       <i aria-hidden="true" />
                       {inv.id}
                     </span>
                     <span className="da-inv-valwrap">
-                      {inv.aboveAvg && (
-                        <span className="ov2-pill ov2-pill-hot">
-                          <AlertTriangle className="w-3 h-3" />
-                          +{fmt(Math.max(0, driftDelta), 2)}% drift
-                        </span>
-                      )}
+                      <span className={pillCls}>
+                        {isFlagged && !isOffline && <AlertTriangle className="w-3 h-3" />}
+                        {pillLabel}
+                      </span>
                       <span className="da-inv-val">
-                        {fmt(inv.pct, 2)}
-                        <small>% soiling</small>
+                        {isOffline ? "0.0" : fmt(inv.pct, 2)}
+                        <small>{isOffline ? "kW" : "% soiling"}</small>
                       </span>
                     </span>
                   </div>
                   <div className="da-inv-track" aria-hidden="true">
                     <div
-                      className={"da-inv-fill" + (inv.aboveAvg ? " is-hot" : "")}
+                      className={
+                        "da-inv-fill" +
+                        (isOffline ? " is-offline" : isFlagged ? " is-hot" : "")
+                      }
                       style={{ width: `${widthPct}%` }}
                     />
                   </div>
                   <div className="da-inv-foot">
-                    <span>{inv.aboveAvg ? "Above fleet average" : "Within tolerance"}</span>
+                    <span className={inv.excluded ? "da-inv-excluded" : ""}>
+                      {inv.excluded ? "Excluded from soiling" : "Healthy fleet baseline"}
+                    </span>
                     <b>
-                      {driftDelta >= 0 ? "+" : ""}
-                      {fmt(driftDelta, 2)} vs avg
+                      {inv.devPct >= 0 ? "+" : ""}
+                      {fmt(inv.devPct, 1)}% vs median
                     </b>
                   </div>
                 </div>

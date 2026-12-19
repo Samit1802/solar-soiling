@@ -4596,3 +4596,38 @@ main.wrap {
   .da-roi-cost, .da-inv-fill, .da-inv, .da-btn-wa, .da-syncbtn { transition: none !important; }
   .da-inv:hover, .da-btn-wa:hover:not(:disabled), .da-syncbtn:hover:not(:disabled) { transform: none !important; }
 }
+.ov2-outlier-note {
+  margin-top: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 185, 66, 0.32);
+  background: rgba(245, 185, 66, 0.1);
+  color: #fde68a;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.ov2-outlier-note:hover {
+  background: rgba(245, 185, 66, 0.18);
+  border-color: rgba(245, 185, 66, 0.55);
+}
+.ov2-pill-muted {
+  color: #94a3b8;
+  background: rgba(148, 163, 184, 0.14);
+  border-color: rgba(148, 163, 184, 0.3);
+}
+.da-inv.is-offline {
+  border-color: rgba(148, 163, 184, 0.28);
+  opacity: 0.78;
+}
+.da-inv-fill.is-offline {
+  background: #64748b;
+}
+.da-inv-excluded {
+  color: #fbbf24;
+  font-weight: 600;
+}

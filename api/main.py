@@ -190,6 +190,23 @@ def init_db():
         except sqlite3.OperationalError:
             pass
 
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS inverter_telemetry (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            site_id TEXT NOT NULL,
+            inverter_id TEXT NOT NULL,
+            rated_kw REAL NOT NULL DEFAULT 500.0,
+            measured_kw REAL NOT NULL,
+            expected_clean_kw REAL NOT NULL,
+            measured_ghi REAL NOT NULL,
+            timestamp TEXT NOT NULL,
+            UNIQUE(site_id, inverter_id)
+        )
+        """
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_inv_site ON inverter_telemetry(site_id, inverter_id)")
+
     for sid, cfg in SITE_CALIBRATIONS.items():
         if cfg.get("wash_cost_inr") is not None:
             conn.execute(
@@ -666,6 +683,194 @@ def scale_to_wash_cost_inr(system_scale: float, site_id: Optional[str] = None) -
     return round(max(1500.0, system_scale * 25.0), 2)
 
 
+OUTLIER_RELATIVE_THRESHOLD_PCT = 10.0
+DEFAULT_INVERTER_OFFSETS = (
+    ("INV-01", -0.004),
+    ("INV-02", -0.002),
+    ("INV-03", 0.000),
+    ("INV-04", 0.001),
+    ("INV-05", 0.002),
+    ("INV-06", 0.003),
+)
+
+
+def _seed_inverter_telemetry_if_missing(
+    conn: sqlite3.Connection,
+    site_id: str,
+    plant: sqlite3.Row,
+    base_soiling_loss: float,
+    clean_baseline_pr: float,
+):
+    existing = conn.execute(
+        "SELECT * FROM inverter_telemetry WHERE site_id = ? ORDER BY inverter_id ASC",
+        (site_id,),
+    ).fetchall()
+    if existing:
+        return existing
+
+    day_row = conn.execute(
+        """
+        SELECT timestamp, expected_clean_kw, measured_ghi
+        FROM telemetry
+        WHERE site_id = ? AND measured_ghi > 100.0 AND expected_clean_kw > 0
+        ORDER BY timestamp DESC LIMIT 1
+        """,
+        (site_id,),
+    ).fetchone()
+    n_inv = len(DEFAULT_INVERTER_OFFSETS)
+    scale = float(plant["system_scale"] or 1.0)
+    ac_total = float(plant["ac_capacity_kw"] or (5.0 * scale))
+    rated_each = round(ac_total / n_inv, 2)
+    if day_row:
+        clean_each = round((float(day_row["expected_clean_kw"]) * scale * clean_baseline_pr) / n_inv, 2)
+        ghi_val = float(day_row["measured_ghi"])
+        ts_val = str(day_row["timestamp"])
+    else:
+        clean_each = round(rated_each * 0.65 * clean_baseline_pr, 2)
+        ghi_val = 650.0
+        ts_val = datetime.now().isoformat(timespec="seconds")
+
+    healthy_pr = max(0.05, 1.0 - float(base_soiling_loss))
+    rows = []
+    for inv_id, pr_offset in DEFAULT_INVERTER_OFFSETS:
+        inv_pr = max(0.05, min(1.0, healthy_pr + pr_offset))
+        meas_each = round(clean_each * inv_pr, 2)
+        rows.append((site_id, inv_id, rated_each, meas_each, clean_each, ghi_val, ts_val))
+
+    conn.executemany(
+        """
+        INSERT OR REPLACE INTO inverter_telemetry (
+            site_id, inverter_id, rated_kw, measured_kw, expected_clean_kw, measured_ghi, timestamp
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        rows,
+    )
+    conn.commit()
+    return conn.execute(
+        "SELECT * FROM inverter_telemetry WHERE site_id = ? ORDER BY inverter_id ASC",
+        (site_id,),
+    ).fetchall()
+
+
+def analyze_inverter_fleet(
+    inv_rows: list,
+    outlier_threshold_pct: float = OUTLIER_RELATIVE_THRESHOLD_PCT,
+) -> dict:
+    """
+    Compares each inverter's normalized PR (measured_kw / expected_clean_kw)
+    against the fleet median during daylight (irradiance > 100 W/m2).
+    Flags OFFLINE and LIKELY_FAULT_OR_SHADING units and excludes them from
+    plant-wide soiling calculations.
+    """
+    if not inv_rows:
+        return {
+            "inverters": [],
+            "fleet_median_pr": 1.0,
+            "outlier_count": 0,
+            "flagged_inverter_ids": [],
+            "healthy_soiling_loss": None,
+            "outlier_threshold_pct": outlier_threshold_pct,
+        }
+
+    records = []
+    prs = []
+    for r in inv_rows:
+        rated_kw = float(r["rated_kw"] or 500.0)
+        meas_kw = float(r["measured_kw"] or 0.0)
+        clean_kw = float(r["expected_clean_kw"] or 0.0)
+        ghi = float(r["measured_ghi"] or 0.0)
+        pr = (meas_kw / clean_kw) if (ghi > 100.0 and clean_kw > 0.0) else None
+        if pr is not None:
+            prs.append(pr)
+        records.append(
+            {
+                "inverter_id": str(r["inverter_id"]),
+                "rated_kw": round(rated_kw, 2),
+                "measured_kw": round(meas_kw, 2),
+                "expected_clean_kw": round(clean_kw, 2),
+                "measured_ghi": round(ghi, 1),
+                "timestamp": str(r["timestamp"]),
+                "pr": pr,
+            }
+        )
+
+    daylight = len(prs) > 0
+    fleet_median_pr = float(np.median(prs)) if daylight else 0.0
+    mad_pr = float(np.median([abs(p - fleet_median_pr) for p in prs])) if daylight else 0.0
+
+    flagged_ids = []
+    out_inverters = []
+    healthy_prs = []
+
+    for rec in records:
+        pr = rec["pr"]
+        if not daylight or pr is None or fleet_median_pr <= 0.05:
+            status = "NORMAL"
+            dev_pct = 0.0
+            soiling_pct = 0.0
+        else:
+            dev_pct = round(((pr - fleet_median_pr) / fleet_median_pr) * 100.0, 2)
+            soiling_pct = round(max(0.0, (1.0 - pr) * 100.0), 2)
+            mad_drop = mad_pr > 0 and (fleet_median_pr - pr) > max(
+                (outlier_threshold_pct / 100.0) * fleet_median_pr,
+                3.5 * 1.4826 * mad_pr,
+            )
+            if rec["measured_kw"] <= 0.02 * rec["rated_kw"]:
+                status = "OFFLINE"
+            elif dev_pct < -outlier_threshold_pct or mad_drop:
+                status = "LIKELY_FAULT_OR_SHADING"
+            else:
+                status = "NORMAL"
+
+        excluded = status in ("LIKELY_FAULT_OR_SHADING", "OFFLINE")
+        if excluded:
+            flagged_ids.append(rec["inverter_id"])
+        elif pr is not None:
+            healthy_prs.append(pr)
+
+        out_inverters.append(
+            {
+                "inverter_id": rec["inverter_id"],
+                "rated_kw": rec["rated_kw"],
+                "measured_kw": rec["measured_kw"],
+                "expected_clean_kw": rec["expected_clean_kw"],
+                "normalized_pr": round(pr, 4) if pr is not None else None,
+                "soiling_pct": soiling_pct,
+                "deviation_from_median_pct": dev_pct,
+                "status": status,
+                "excluded_from_soiling": excluded,
+                "timestamp": rec["timestamp"],
+            }
+        )
+
+    healthy_soiling_loss = None
+    if healthy_prs:
+        healthy_mean_pr = sum(healthy_prs) / len(healthy_prs)
+        healthy_soiling_loss = round(float(np.clip(1.0 - healthy_mean_pr, 0.0, 0.60)), 4)
+
+    return {
+        "inverters": out_inverters,
+        "fleet_median_pr": round(fleet_median_pr, 4),
+        "outlier_count": len(flagged_ids),
+        "flagged_inverter_ids": flagged_ids,
+        "healthy_soiling_loss": healthy_soiling_loss,
+        "outlier_threshold_pct": outlier_threshold_pct,
+    }
+
+
+def _resolve_fleet_analysis(
+    conn: sqlite3.Connection,
+    site_id: str,
+    plant: sqlite3.Row,
+    base_soiling_loss: float,
+    clean_baseline_pr: float,
+) -> dict:
+    inv_rows = _seed_inverter_telemetry_if_missing(
+        conn, site_id, plant, base_soiling_loss, clean_baseline_pr
+    )
+    return analyze_inverter_fleet(inv_rows)
+
+
 def _compute_site_status(site_id: str, tariff_inr_per_kwh: float = 6.5, system_scale: float = 1.0):
     conn = get_db_conn()
     latest = conn.execute(
@@ -713,7 +918,6 @@ def _compute_site_status(site_id: str, tariff_inr_per_kwh: float = 6.5, system_s
     ).fetchone()
     plant = _get_or_create_plant(conn, site_id, latest["city"])
     days_since_wash = _days_since_last_wash(conn, site_id, latest["timestamp"])
-    conn.close()
 
     # Bucket VALID rows by hour so sub-hourly live readings do not inflate 24h energy sums
     hourly_valid = {}
@@ -737,11 +941,21 @@ def _compute_site_status(site_id: str, tariff_inr_per_kwh: float = 6.5, system_s
 
     recalibrate_pending = int(plant["recalibrate_on_next_clean"] or 0) == 1
     if recalibrate_pending or (plant["updated_at"] and str(plant["updated_at"]) >= str(latest["timestamp"])):
-        current_soiling_loss = float(plant["current_soiling_loss_pct"]) / 100.0
+        base_soiling_loss = float(plant["current_soiling_loss_pct"]) / 100.0
     else:
-        current_soiling_loss = float(
+        base_soiling_loss = float(
             latest_valid["estimated_soiling_loss"] if latest_valid else latest["estimated_soiling_loss"]
         )
+
+    fleet_analysis = _resolve_fleet_analysis(
+        conn, site_id, plant, base_soiling_loss, clean_baseline_pr
+    )
+    conn.close()
+
+    if fleet_analysis["outlier_count"] > 0 and fleet_analysis["healthy_soiling_loss"] is not None:
+        current_soiling_loss = float(fleet_analysis["healthy_soiling_loss"])
+    else:
+        current_soiling_loss = base_soiling_loss
     daily_energy_loss_kwh = round(daily_clean_kwh * current_soiling_loss, 2)
     daily_revenue_loss_inr = round(daily_energy_loss_kwh * tariff_inr_per_kwh, 2)
     soiling_pct = round(current_soiling_loss * 100, 2)
@@ -787,6 +1001,10 @@ def _compute_site_status(site_id: str, tariff_inr_per_kwh: float = 6.5, system_s
         "latest_pm10_ugm3": latest["pm10_ugm3"],
         "latest_dust_ugm3": latest["dust_ugm3"],
         "status_badge": status_badge,
+        "fleet_median_pr": fleet_analysis["fleet_median_pr"],
+        "outlier_count": fleet_analysis["outlier_count"],
+        "flagged_inverter_ids": fleet_analysis["flagged_inverter_ids"],
+        "inverters": fleet_analysis["inverters"],
     }
 
 
@@ -961,23 +1179,32 @@ def _generate_14d_projection(site_id: str, horizon_days: int = 14, system_scale:
     ).fetchone()
     plant = _get_or_create_plant(conn, site_id, latest["city"])
     days_since_wash = _days_since_last_wash(conn, site_id, latest["timestamp"])
-    conn.close()
 
     site_cfg = SITE_CALIBRATIONS.get(site_id)
     city = latest["city"]
     current_ts = pd.to_datetime(latest["timestamp"])
     recalibrate_pending = int(plant["recalibrate_on_next_clean"] or 0) == 1
     if recalibrate_pending or (plant["updated_at"] and str(plant["updated_at"]) >= str(latest["timestamp"])):
-        current_loss = float(plant["current_soiling_loss_pct"]) / 100.0
+        base_loss = float(plant["current_soiling_loss_pct"]) / 100.0
         if recalibrate_pending:
             days_since_wash = 0
     else:
         # Hold last VALID soiling percentage if latest reading is flagged or night idle
-        current_loss = float(
+        base_loss = float(
             latest_valid["estimated_soiling_loss"]
             if (latest_qflag != "VALID" and latest_valid)
             else latest["estimated_soiling_loss"]
         )
+
+    fleet_analysis = _resolve_fleet_analysis(
+        conn, site_id, plant, base_loss, _plant_effective_pr(plant)
+    )
+    conn.close()
+
+    if fleet_analysis["outlier_count"] > 0 and fleet_analysis["healthy_soiling_loss"] is not None:
+        current_loss = float(fleet_analysis["healthy_soiling_loss"])
+    else:
+        current_loss = base_loss
     tilt = site_cfg["tilt_deg"] if site_cfg else CITY_TILTS.get(city, 23.0)
     tilt_factor = np.cos(np.deg2rad(tilt))
     live_pm10 = float(latest["pm10_ugm3"])
@@ -1663,11 +1890,24 @@ def get_site_history(
         daily[-1]["soiling_pct"] = round(float(plant["current_soiling_loss_pct"]), 2)
 
     if recalibrate_pending or plant_is_newer:
-        active_soiling_loss = float(plant["current_soiling_loss_pct"] or 0.0) / 100.0
+        base_soiling_loss = float(plant["current_soiling_loss_pct"] or 0.0) / 100.0
     elif daily:
-        active_soiling_loss = float(daily[-1]["soiling_pct"]) / 100.0
+        base_soiling_loss = float(daily[-1]["soiling_pct"]) / 100.0
     else:
-        active_soiling_loss = 0.0
+        base_soiling_loss = 0.0
+
+    conn_inv = get_db_conn()
+    fleet_analysis = _resolve_fleet_analysis(
+        conn_inv, site_id, plant, base_soiling_loss, clean_baseline_pr
+    )
+    conn_inv.close()
+
+    if fleet_analysis["outlier_count"] > 0 and fleet_analysis["healthy_soiling_loss"] is not None:
+        active_soiling_loss = float(fleet_analysis["healthy_soiling_loss"])
+        if daily:
+            daily[-1]["soiling_pct"] = round(active_soiling_loss * 100.0, 2)
+    else:
+        active_soiling_loss = base_soiling_loss
 
     intraday = []
     for hour_dt, agg in hourly_buckets.items():
@@ -1710,6 +1950,89 @@ def get_site_history(
         "intraday": intraday,
         "daily": daily,
         "cleaning_events": cleaning_events,
+    }
+
+
+class InverterReadingUpdate(BaseModel):
+    inverter_id: str = Field(..., min_length=1, max_length=64)
+    measured_kw: Optional[float] = Field(None, ge=0.0)
+    relative_drop_pct: Optional[float] = Field(None, ge=0.0, le=100.0)
+    expected_clean_kw: Optional[float] = Field(None, gt=0.0)
+    measured_ghi: Optional[float] = Field(None, ge=0.0)
+    rated_kw: Optional[float] = Field(None, gt=0.0)
+
+
+@app.get("/api/plants/{plant_id}/inverters")
+def get_plant_inverters(
+    plant_id: str,
+    outlier_threshold_pct: float = Query(OUTLIER_RELATIVE_THRESHOLD_PCT, gt=0.0, le=50.0),
+    current_user: dict = Depends(get_current_user),
+):
+    _require_plant_access(plant_id, current_user["id"])
+    conn = get_db_conn()
+    plant = _get_or_create_plant(conn, plant_id)
+    base_loss = float(plant["current_soiling_loss_pct"] or 0.0) / 100.0
+    inv_rows = _seed_inverter_telemetry_if_missing(
+        conn, plant_id, plant, base_loss, _plant_effective_pr(plant)
+    )
+    conn.close()
+    analysis = analyze_inverter_fleet(inv_rows, outlier_threshold_pct=outlier_threshold_pct)
+    return {
+        "site_id": plant_id,
+        **analysis,
+    }
+
+
+@app.post("/api/plants/{plant_id}/inverters/ingest")
+def upsert_plant_inverter_reading(
+    plant_id: str,
+    req: InverterReadingUpdate,
+    current_user: dict = Depends(get_current_user),
+):
+    _require_plant_access(plant_id, current_user["id"])
+    conn = get_db_conn()
+    plant = _get_or_create_plant(conn, plant_id)
+    base_loss = float(plant["current_soiling_loss_pct"] or 0.0) / 100.0
+    inv_rows = _seed_inverter_telemetry_if_missing(
+        conn, plant_id, plant, base_loss, _plant_effective_pr(plant)
+    )
+
+    existing = next((r for r in inv_rows if str(r["inverter_id"]) == req.inverter_id), None)
+    clean_kw = float(req.expected_clean_kw or (existing["expected_clean_kw"] if existing else 300.0))
+    rated_kw = float(req.rated_kw or (existing["rated_kw"] if existing else 500.0))
+    ghi = float(req.measured_ghi if req.measured_ghi is not None else (existing["measured_ghi"] if existing else 650.0))
+
+    if req.measured_kw is not None:
+        meas_kw = float(req.measured_kw)
+    elif req.relative_drop_pct is not None:
+        healthy_prs = [
+            float(r["measured_kw"]) / float(r["expected_clean_kw"])
+            for r in inv_rows
+            if str(r["inverter_id"]) != req.inverter_id and float(r["expected_clean_kw"] or 0) > 0
+        ]
+        median_pr = float(np.median(healthy_prs)) if healthy_prs else max(0.1, 1.0 - base_loss)
+        meas_kw = round(clean_kw * median_pr * max(0.0, 1.0 - (req.relative_drop_pct / 100.0)), 2)
+    else:
+        meas_kw = round(clean_kw * max(0.05, 1.0 - base_loss), 2)
+
+    now_iso = datetime.now().isoformat(timespec="seconds")
+    conn.execute(
+        """
+        INSERT OR REPLACE INTO inverter_telemetry (
+            site_id, inverter_id, rated_kw, measured_kw, expected_clean_kw, measured_ghi, timestamp
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        (plant_id, req.inverter_id, rated_kw, meas_kw, clean_kw, ghi, now_iso),
+    )
+    conn.commit()
+    updated_rows = conn.execute(
+        "SELECT * FROM inverter_telemetry WHERE site_id = ? ORDER BY inverter_id ASC",
+        (plant_id,),
+    ).fetchall()
+    conn.close()
+    return {
+        "site_id": plant_id,
+        **analyze_inverter_fleet(updated_rows),
     }
 
 

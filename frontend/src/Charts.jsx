@@ -214,6 +214,7 @@ export function OverviewBento({
   busy,
   onOpenWashModal,
   onOpenForecast,
+  onOpenInverters,
   animateEntrance: _animateEntrance = false,
 }) {
   const [hoveredBar, setHoveredBar] = useState(null);
@@ -265,6 +266,7 @@ export function OverviewBento({
   }
 
   const anomalyCount = Number(s?.filtered_anomalies_count || 0);
+  const outlierCount = Number(s?.outlier_count || 0);
   const qualityFlag = s?.quality_flag || "VALID";
   const qualityLabel =
     qualityFlag === "NIGHT_IDLE"
@@ -349,6 +351,20 @@ export function OverviewBento({
                 </button>
               )}
             </div>
+
+            {outlierCount > 0 && (
+              <button
+                type="button"
+                className="ov2-outlier-note"
+                onClick={onOpenInverters}
+              >
+                <AlertTriangle className="w-3.5 h-3.5" />
+                <span>
+                  {outlierCount} {outlierCount === 1 ? "inverter" : "inverters"} flagged &middot; excluded from wash calc
+                </span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
           <div className="ov2-gauge-card">
