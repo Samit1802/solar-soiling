@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Calculator,
   CalendarClock,
@@ -28,6 +28,31 @@ const INVERTER_OFFSETS = [
   { id: "INV-06", delta: 0.2 },
 ];
 
+function useCountUp(target, duration = 1150) {
+  const reduced =
+    typeof window !== "undefined" &&
+    window.matchMedia &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const [value, setValue] = useState(() => (reduced ? target : 0));
+
+  useEffect(() => {
+    if (reduced) return undefined;
+    let raf = 0;
+    const start = performance.now();
+    const tick = (now) => {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setValue(target * eased);
+      if (t < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target, duration]);
+
+  return reduced ? target : value;
+}
+
 export function ForecastRoiCard({
   plan,
   cost,
@@ -50,6 +75,8 @@ export function ForecastRoiCard({
   const netProfit = plan?.date
     ? Number(plan?.savings || 0)
     : Number(rec?.projected_14d_uncleaned_loss_inr || 0) - Number(cost || 0);
+  const netAnimated = useCountUp(netProfit, 1250);
+  const netDisplay = netProfit >= 0 ? Math.max(0, netAnimated) : -Math.abs(netAnimated);
   const recoverable = plan?.date
     ? Number(cost || 0) + netProfit
     : Number(rec?.projected_14d_uncleaned_loss_inr || 0);
@@ -112,7 +139,7 @@ export function ForecastRoiCard({
   }
 
   return (
-    <section className="da-card da-panel">
+    <section className="da-card da-panel ov2-rise" style={{ animationDelay: "180ms" }}>
       <div className="da-card-head">
         <div>
           <h2 className="da-card-title">
@@ -127,7 +154,7 @@ export function ForecastRoiCard({
           <span className="da-roi-net-label">Net profit</span>
           <span className={"da-roi-net-val " + (netProfit >= 0 ? "is-pos" : "is-neg")}>
             {netProfit >= 0 ? "+" : ""}
-            {money(netProfit)}
+            {money(netDisplay)}
           </span>
         </div>
       </div>
@@ -290,7 +317,7 @@ export function InvertersWashLogTab({ history, site, demo, status, manualLogs, o
           </div>
 
           <div className="da-inv-grid">
-            {inverters.map((inv) => {
+            {inverters.map((inv, idx) => {
               const widthPct =
                 inv.status === "OFFLINE"
                   ? 4
@@ -314,7 +341,11 @@ export function InvertersWashLogTab({ history, site, demo, status, manualLogs, o
                     "da-inv" +
                     (isOffline ? " is-offline" : isFlagged ? " is-hot" : "")
                   }
+                  style={{ "--sp-i": idx }}
                 >
+                  <span className="da-inv-ghost" aria-hidden="true">
+                    {String(idx + 1).padStart(2, "0")}
+                  </span>
                   <div className="da-inv-top">
                     <span className="da-inv-id">
                       <i aria-hidden="true" />

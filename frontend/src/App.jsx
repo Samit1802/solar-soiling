@@ -22,6 +22,7 @@ import { SolarBootSequence } from "./SolarBootSequence";
 import { ScrollProgressBar } from "./ScrollReveal";
 import { useScrollProgressAndParallax } from "./useScrollProgress";
 import { SoffitBackground } from "./SoffitBackground";
+import { SolarSpectacle, SolarTicker } from "./SolarSpectacle";
 
 const API_BASE = import.meta.env.VITE_API_BASE || (import.meta.env.DEV ? "" : "http://127.0.0.1:8000");
 const TOKEN_KEY = "solarclean_jwt";
@@ -753,6 +754,12 @@ function Dashboard({
         </div>
       )}
 
+      <SolarTicker site={site} status={status} plan={plan} forecast={forecast} />
+
+      {tabTransition && (
+        <span key={`flare-${activeTab}`} className="sp-tab-flare" aria-hidden="true" />
+      )}
+
       <div className="tab-cylinder-stage">
         {tabTransition && (
           <div
@@ -933,6 +940,7 @@ export default function App() {
   return (
     <div className="bento-app-shell relative">
       <SoffitBackground />
+      <SolarSpectacle />
       <ScrollProgressBar progress={progress} />
       {showPlantSyncOverlay && (
         <SolarBootSequence

@@ -121,9 +121,15 @@ function useCountUp(target, duration = 1150) {
   return reduced ? target : value;
 }
 
+function AnimatedNumber({ value, format = (v) => fmt(v, 2) }) {
+  const animated = useCountUp(Number(value) || 0);
+  return <>{format(animated)}</>;
+}
+
 function RadialSoilingGauge({ pct, actionNeeded }) {
   const clamped = Math.min(35, Math.max(0, Number(pct) || 0));
   const ratio = Math.min(1, clamped / 25); // 25% soiling = full sweep
+  const pctAnimated = useCountUp(Number(pct) || 0, 1300);
   const cx = 110;
   const cy = 102;
   const r = 80;
@@ -147,10 +153,11 @@ function RadialSoilingGauge({ pct, actionNeeded }) {
   const trackPath = describeArc(startDeg, startDeg + sweepDeg);
   const tip = pt(endDeg);
   const gradId = actionNeeded ? "ov2GaugeHot" : "ov2GaugeCalm";
+  const tickDegs = Array.from({ length: 25 }, (_, i) => startDeg + (sweepDeg * i) / 24);
 
   return (
     <div className="ov2-gauge" role="img" aria-label={`Array soiling ${fmt(pct, 2)}%`}>
-      <svg viewBox="0 0 220 178" className="ov2-gauge-svg" aria-hidden="true">
+      <svg viewBox="0 0 220 198" className="ov2-gauge-svg" aria-hidden="true">
         <defs>
           <linearGradient id="ov2GaugeHot" x1="0%" y1="100%" x2="100%" y2="0%">
             <stop offset="0%" stopColor="#F5B942" />
@@ -162,11 +169,63 @@ function RadialSoilingGauge({ pct, actionNeeded }) {
             <stop offset="60%" stopColor="#F5B942" />
             <stop offset="100%" stopColor="#FB923C" />
           </linearGradient>
+          <radialGradient id="ov2GaugeCore" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#f5b942" stopOpacity="0.22" />
+            <stop offset="58%" stopColor="#fb923c" stopOpacity="0.07" />
+            <stop offset="100%" stopColor="#fb923c" stopOpacity="0" />
+          </radialGradient>
           <filter id="ov2GaugeGlow" x="-40%" y="-40%" width="180%" height="180%">
             <feDropShadow dx="0" dy="0" stdDeviation="5" floodColor="#FB923C" floodOpacity="0.45" />
           </filter>
         </defs>
-        <path d={trackPath} fill="none" stroke="rgba(255,255,255,0.09)" strokeWidth="13" strokeLinecap="round" />
+
+        {/* Orbital ring + twin satellites */}
+        <circle
+          cx={cx}
+          cy={cy}
+          r="94"
+          fill="none"
+          stroke="rgba(255,255,255,0.14)"
+          strokeWidth="1"
+          strokeDasharray="2 8"
+          className="ov2-gauge-orbit-ring"
+        />
+        <g className="ov2-gauge-orbiter">
+          <circle cx={cx} cy={cy - 94} r="6.5" fill="rgba(245,185,66,0.22)" />
+          <circle cx={cx} cy={cy - 94} r="2.6" fill="#fcd34d" />
+          <circle cx={cx} cy={cy + 94} r="1.9" fill="#2dd4bf" opacity="0.9" />
+        </g>
+
+        {/* Calibrated tick marks inside the arc */}
+        <g>
+          {tickDegs.map((deg, i) => {
+            const major = i % 6 === 0;
+            const a = pt(deg, major ? 65 : 68);
+            const b = pt(deg, 73);
+            return (
+              <line
+                key={deg}
+                x1={a.x.toFixed(2)}
+                y1={a.y.toFixed(2)}
+                x2={b.x.toFixed(2)}
+                y2={b.y.toFixed(2)}
+                stroke={major ? "rgba(255,255,255,0.52)" : "rgba(255,255,255,0.16)"}
+                strokeWidth={major ? 1.8 : 1}
+                strokeLinecap="round"
+              />
+            );
+          })}
+        </g>
+
+        <circle cx={cx} cy={cy} r="52" fill="url(#ov2GaugeCore)" className="ov2-gauge-core" />
+
+        <path
+          d={trackPath}
+          fill="none"
+          stroke="rgba(255,255,255,0.09)"
+          strokeWidth="13"
+          strokeLinecap="round"
+        />
         {ratio > 0.004 && (
           <path
             d={trackPath}
@@ -183,13 +242,14 @@ function RadialSoilingGauge({ pct, actionNeeded }) {
         )}
         {ratio > 0.004 && (
           <g className={actionNeeded ? "ov2-gauge-tip ov2-gauge-tip-pulse" : "ov2-gauge-tip"}>
+            <circle cx={tip.x} cy={tip.y} r="15" fill="rgba(245,185,66,0.17)" className="ov2-gauge-tip-halo" />
             <circle cx={tip.x} cy={tip.y} r="6.5" fill="#fff" stroke="rgba(10,12,16,0.9)" strokeWidth="2" />
           </g>
         )}
       </svg>
       <div className="ov2-gauge-center">
         <span className="ov2-gauge-pct">
-          {fmt(pct, 2)}
+          {fmt(pctAnimated, 2)}
           <span className="ov2-gauge-unit">%</span>
         </span>
         <span className="ov2-gauge-label">soiling loss</span>
@@ -297,6 +357,10 @@ export function OverviewBento({
       <section className="ov2-hero ov2-rise">
         <img className="ov2-hero-img" src={solarHeroImg} alt="" aria-hidden="true" />
         <div className="ov2-hero-shade" aria-hidden="true" />
+        <div className="ov2-hero-aura" aria-hidden="true" />
+        <div className="ov2-hero-rays" aria-hidden="true" />
+        <div className="ov2-hero-glint" aria-hidden="true" />
+        <div className="ov2-hero-scan" aria-hidden="true" />
         <div className="ov2-hero-inner">
           <div className="ov2-hero-copy">
             <div className="ov2-eyebrow">
@@ -395,21 +459,21 @@ export function OverviewBento({
           <div className="ov2-kpi">
             <span className="ov2-kpi-label">Lost in 24 h</span>
             <span className="ov2-kpi-val ov2-kpi-val-hot">
-              {fmt(s?.last_24h_lost_kwh, 0)}
+              <AnimatedNumber value={s?.last_24h_lost_kwh} format={(v) => fmt(v, 0)} />
               <small>kWh</small>
             </span>
           </div>
           <div className="ov2-kpi">
             <span className="ov2-kpi-label">Revenue bleed</span>
             <span className="ov2-kpi-val">
-              {money(dailyRevLoss)}
+              <AnimatedNumber value={dailyRevLoss} format={(v) => money(v)} />
               <small>per day</small>
             </span>
           </div>
           <div className="ov2-kpi">
             <span className="ov2-kpi-label">Lost since last wash</span>
             <span className="ov2-kpi-val">
-              {money(totalRevLoss)}
+              <AnimatedNumber value={totalRevLoss} format={(v) => money(v)} />
               <small>{daysSinceWash}d</small>
             </span>
           </div>
@@ -417,7 +481,9 @@ export function OverviewBento({
             <span className="ov2-kpi-label">
               {plan?.date ? `Net saving · wash ${day(plan.date)}` : "Net saving after wash"}
             </span>
-            <span className="ov2-kpi-val ov2-kpi-val-gain">{money(plan?.savings || 0)}</span>
+            <span className="ov2-kpi-val ov2-kpi-val-gain">
+              <AnimatedNumber value={plan?.savings || 0} format={(v) => money(v)} />
+            </span>
           </div>
         </div>
       </section>
@@ -629,7 +695,9 @@ export function OverviewBento({
           </header>
 
           <div className="ov2-pm10">
-            <span className="ov2-pm10-val">{fmt(pm10Now, 1)}</span>
+            <span className="ov2-pm10-val">
+              <AnimatedNumber value={pm10Now} format={(v) => fmt(v, 1)} />
+            </span>
             <span className="ov2-pm10-unit">
               µg/m³
               <small>PM10 right now</small>
@@ -801,7 +869,7 @@ export function ForecastChartCard({ daily, plan, forecast, status, hours }) {
   });
 
   return (
-    <section className="da-card da-panel">
+    <section className="da-card da-panel ov2-rise">
       <div className="da-card-head">
         <div>
           <h2 className="da-card-title">
@@ -1000,7 +1068,7 @@ export function BreakevenCrossingCard({ plan, cost }) {
   });
 
   return (
-    <section className="da-card da-panel">
+    <section className="da-card da-panel ov2-rise" style={{ animationDelay: "90ms" }}>
       <div className="da-card-head">
         <div>
           <h2 className="da-card-title">

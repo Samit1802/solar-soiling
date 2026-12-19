@@ -4631,3 +4631,1185 @@ main.wrap {
   color: #fbbf24;
   font-weight: 600;
 }
+
+/* =========================================================
+   SOLAR SPECTACLE — immersive dashboard-only showpiece
+   Scoped under .bento-app-shell so the Login screen, which
+   renders before the shell, stays pixel-identical.
+   ========================================================= */
+@property --sp-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes sp-spin { to { transform: rotate(360deg); } }
+@keyframes sp-spin-rev { to { transform: rotate(-360deg); } }
+@keyframes sp-breathe {
+  0%, 100% { opacity: 0.55; transform: scale(0.96); }
+  50% { opacity: 1; transform: scale(1.05); }
+}
+@keyframes sp-border-spin { to { --sp-angle: 360deg; } }
+@keyframes sp-gradient-pan {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+@keyframes sp-marquee {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-50%, 0, 0); }
+}
+@keyframes sp-rec {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(245, 185, 66, 0.55); opacity: 1; }
+  50% { box-shadow: 0 0 0 5px rgba(245, 185, 66, 0); opacity: 0.62; }
+}
+@keyframes sp-aurora-a {
+  0% { transform: translate3d(-4%, -2%, 0) scale(0.95); }
+  100% { transform: translate3d(5%, 4%, 0) scale(1.08); }
+}
+@keyframes sp-aurora-b {
+  0% { transform: translate3d(3%, 2%, 0) scale(1.02); }
+  100% { transform: translate3d(-4%, -3%, 0) scale(0.94); }
+}
+@keyframes sp-grid-flow {
+  from { background-position: 0 0, 0 0; }
+  to { background-position: 0 46px, 0 0; }
+}
+@keyframes sp-kenburns {
+  from { scale: 1.06; }
+  to { scale: 1.14; }
+}
+@keyframes sp-hero-scan {
+  0% { transform: translateY(-240px); opacity: 0; }
+  12% { opacity: 1; }
+  88% { opacity: 1; }
+  100% { transform: translateY(900px); opacity: 0; }
+}
+@keyframes sp-pivot {
+  0%, 100% {
+    transform: translateY(-50%) scale(1);
+    box-shadow: 0 8px 20px rgba(245, 158, 11, 0.4), 0 0 0 4px var(--ov-panel), 0 0 0 0 rgba(245, 185, 66, 0.5);
+  }
+  50% {
+    transform: translateY(-50%) scale(1.07);
+    box-shadow: 0 10px 26px rgba(245, 158, 11, 0.58), 0 0 0 4px var(--ov-panel), 0 0 0 10px rgba(245, 185, 66, 0);
+  }
+}
+@keyframes sp-ping {
+  0% { transform: scale(0.72); opacity: 0.85; }
+  100% { transform: scale(1.65); opacity: 0; }
+}
+@keyframes sp-bar-shine {
+  0% { transform: translateX(-130%); }
+  55%, 100% { transform: translateX(130%); }
+}
+@keyframes sp-wash-glint {
+  0%, 100% { opacity: 0.35; transform: translateY(-25%); }
+  50% { opacity: 0.9; transform: translateY(18%); }
+}
+@keyframes sp-roi-sheen {
+  0% { transform: translateX(-130%); }
+  60%, 100% { transform: translateX(230%); }
+}
+@keyframes sp-underline {
+  0%, 100% { opacity: 1; width: 14px; }
+  50% { opacity: 0.65; width: 22px; }
+}
+@keyframes sp-flare {
+  0% { opacity: 0; transform: translate3d(-8%, 0, 0) scale(1.04); }
+  22% { opacity: 1; }
+  100% { opacity: 0; transform: translate3d(6%, 0, 0) scale(1); }
+}
+@keyframes sp-flare-line {
+  0% { transform: translateY(-26vh) scaleX(0.25); opacity: 0; }
+  45% { opacity: 1; }
+  100% { transform: translateY(28vh) scaleX(1); opacity: 0; }
+}
+@keyframes sp-btn-glow {
+  0%, 100% { box-shadow: 0 14px 32px rgba(245, 158, 11, 0.32), 0 0 0 0 rgba(245, 185, 66, 0.28); }
+  50% { box-shadow: 0 14px 36px rgba(245, 158, 11, 0.48), 0 0 0 7px rgba(245, 185, 66, 0); }
+}
+@keyframes sp-wa-glow {
+  0%, 100% { box-shadow: 0 12px 28px rgba(16, 185, 129, 0.3); }
+  50% { box-shadow: 0 14px 34px rgba(16, 185, 129, 0.52), 0 0 0 6px rgba(16, 185, 129, 0); }
+}
+@keyframes sp-flag-glow {
+  0%, 100% { box-shadow: 0 6px 16px rgba(16, 185, 129, 0.4); }
+  50% { box-shadow: 0 6px 24px rgba(52, 211, 153, 0.75); }
+}
+@keyframes sp-btn-sheen {
+  0%, 55% { transform: translateX(-130%); }
+  85%, 100% { transform: translateX(130%); }
+}
+@keyframes sp-alert-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(242, 116, 87, 0); }
+  50% { box-shadow: 0 0 22px rgba(242, 116, 87, 0.24); }
+}
+@keyframes sp-nav-pan {
+  from { background-position: 0% 50%; }
+  to { background-position: 100% 50%; }
+}
+@keyframes sp-halo-fade {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
+.bento-app-shell {
+  --sp-amber: #f5b942;
+  --sp-amber-2: #fb923c;
+  --sp-coral: #f27457;
+  --sp-teal: #2dd4bf;
+  --sp-green: #34d399;
+  isolation: isolate;
+}
+.bento-app-shell > #gl {
+  opacity: 0.68;
+  filter: saturate(1.16) brightness(0.92);
+}
+
+/* ── Fixed ambient layer ──────────────────────────────── */
+.bento-app-shell .sp-fx {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+}
+.bento-app-shell .sp-ambient {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at var(--sp-mx, 86%) var(--sp-my, 14%), rgba(245, 185, 66, 0.12), transparent 34%),
+    radial-gradient(1200px 720px at 88% -12%, rgba(245, 158, 11, 0.2), transparent 62%),
+    radial-gradient(900px 660px at 4% 112%, rgba(45, 212, 191, 0.11), transparent 58%),
+    linear-gradient(180deg, rgba(5, 7, 11, 0.6) 0%, rgba(5, 7, 11, 0.32) 34%, rgba(5, 7, 11, 0.72) 100%);
+}
+.bento-app-shell .sp-aurora {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  will-change: transform;
+}
+.bento-app-shell .sp-aurora-a {
+  width: 78vw;
+  height: 78vw;
+  min-width: 760px;
+  min-height: 760px;
+  top: -46vw;
+  right: -28vw;
+  background: radial-gradient(circle, rgba(245, 158, 11, 0.34) 0%, rgba(242, 116, 87, 0.16) 34%, rgba(245, 185, 66, 0.04) 52%, transparent 70%);
+  animation: sp-aurora-a 19s ease-in-out infinite alternate;
+}
+.bento-app-shell .sp-aurora-b {
+  width: 64vw;
+  height: 64vw;
+  min-width: 640px;
+  min-height: 640px;
+  bottom: -42vw;
+  left: -24vw;
+  background: radial-gradient(circle, rgba(45, 212, 191, 0.22) 0%, rgba(56, 189, 248, 0.08) 38%, transparent 68%);
+  animation: sp-aurora-b 24s ease-in-out infinite alternate;
+}
+.bento-app-shell .sp-grid {
+  position: absolute;
+  left: -18%;
+  right: -18%;
+  bottom: -6%;
+  height: 44vh;
+  background-image:
+    linear-gradient(rgba(245, 185, 66, 0.22) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(245, 185, 66, 0.22) 1px, transparent 1px);
+  background-size: 64px 46px;
+  opacity: 0.22;
+  transform: perspective(620px) rotateX(66deg);
+  transform-origin: 50% 100%;
+  -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.85), transparent 88%);
+  mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.85), transparent 88%);
+  animation: sp-grid-flow 7s linear infinite;
+  will-change: background-position;
+}
+.bento-app-shell .sp-orbit {
+  position: absolute;
+  border-radius: 50%;
+  border: 1px solid rgba(245, 185, 66, 0.16);
+  pointer-events: none;
+  will-change: transform;
+}
+.bento-app-shell .sp-orbit-a {
+  width: 680px;
+  height: 680px;
+  top: -350px;
+  right: -170px;
+  animation: sp-spin 54s linear infinite;
+}
+.bento-app-shell .sp-orbit-a::before {
+  content: "";
+  position: absolute;
+  inset: 11%;
+  border-radius: 50%;
+  border: 1px dashed rgba(245, 185, 66, 0.22);
+}
+.bento-app-shell .sp-orbit-a::after {
+  content: "";
+  position: absolute;
+  inset: 25%;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.bento-app-shell .sp-orbit-a i {
+  position: absolute;
+  border-radius: 50%;
+}
+.bento-app-shell .sp-orbit-a i:nth-child(1) {
+  width: 10px;
+  height: 10px;
+  top: -5px;
+  left: calc(50% - 5px);
+  background: #fcd34d;
+  box-shadow: 0 0 20px rgba(252, 211, 77, 0.95), 0 0 44px rgba(245, 158, 11, 0.55);
+}
+.bento-app-shell .sp-orbit-a i:nth-child(2) {
+  width: 6px;
+  height: 6px;
+  top: 50%;
+  right: -3px;
+  background: #2dd4bf;
+  box-shadow: 0 0 16px rgba(45, 212, 191, 0.9);
+}
+.bento-app-shell .sp-orbit-b {
+  width: 460px;
+  height: 460px;
+  bottom: -280px;
+  left: -150px;
+  border-color: rgba(45, 212, 191, 0.18);
+  box-shadow: inset 0 0 80px rgba(45, 212, 191, 0.05);
+  animation: sp-spin-rev 46s linear infinite;
+}
+.bento-app-shell .sp-orbit-b::before {
+  content: "";
+  position: absolute;
+  inset: 18%;
+  border-radius: 50%;
+  border: 1px dashed rgba(45, 212, 191, 0.2);
+}
+.bento-app-shell .sp-orbit-b i {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  top: -3.5px;
+  left: calc(50% - 3.5px);
+  border-radius: 50%;
+  background: #5eead4;
+  box-shadow: 0 0 18px rgba(45, 212, 191, 0.9);
+}
+.bento-app-shell .sp-particles {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.82;
+}
+.bento-app-shell .sp-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 40%, transparent 45%, rgba(0, 0, 0, 0.45) 100%);
+}
+
+/* ── Live telemetry ticker ────────────────────────────── */
+.bento-app-shell .sp-ticker {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  background: rgba(9, 12, 17, 0.72);
+  backdrop-filter: blur(18px) saturate(130%);
+  -webkit-backdrop-filter: blur(18px) saturate(130%);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+.bento-app-shell .sp-ticker::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(245, 185, 66, 0.85), rgba(45, 212, 191, 0.6), transparent);
+  z-index: 2;
+  pointer-events: none;
+}
+.bento-app-shell .sp-ticker-tag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 15px;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #fcd34d;
+  background: linear-gradient(90deg, rgba(245, 185, 66, 0.17), rgba(245, 185, 66, 0.04));
+  border-right: 1px solid rgba(245, 185, 66, 0.22);
+  white-space: nowrap;
+}
+.bento-app-shell .sp-ticker-tag i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f5b942;
+  box-shadow: 0 0 12px rgba(245, 185, 66, 0.9);
+  animation: sp-rec 1.6s ease-in-out infinite;
+}
+.bento-app-shell .sp-ticker-viewport {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 5%, #000 95%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 5%, #000 95%, transparent 100%);
+}
+.bento-app-shell .sp-ticker-track {
+  display: flex;
+  width: max-content;
+  animation: sp-marquee 38s linear infinite;
+  will-change: transform;
+}
+.bento-app-shell .sp-ticker:hover .sp-ticker-track { animation-play-state: paused; }
+.bento-app-shell .sp-ticker-group {
+  display: flex;
+  align-items: center;
+  gap: 30px;
+  padding-right: 30px;
+  padding-left: 2px;
+}
+.bento-app-shell .sp-tick {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  white-space: nowrap;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: #7f8ea3;
+}
+.bento-app-shell .sp-tick::before {
+  content: "";
+  align-self: center;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.75;
+  flex: none;
+}
+.bento-app-shell .sp-tick b {
+  font-family: "Space Grotesk", "Inter Variable", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+  color: #e8eef6;
+  font-variant-numeric: tabular-nums;
+}
+.bento-app-shell .sp-tick.is-hot { color: rgba(252, 161, 141, 0.9); }
+.bento-app-shell .sp-tick.is-hot b { color: #fda08c; }
+.bento-app-shell .sp-tick.is-teal { color: rgba(94, 234, 212, 0.88); }
+.bento-app-shell .sp-tick.is-teal b { color: #5eead4; }
+.bento-app-shell .sp-tick.is-amber { color: rgba(252, 211, 77, 0.88); }
+.bento-app-shell .sp-tick.is-amber b { color: #fcd34d; }
+.bento-app-shell .sp-tick.is-muted b { color: #cbd5e1; }
+.bento-app-shell .sp-tick.is-white b { color: #ffffff; }
+
+/* ── Tab transition flare ─────────────────────────────── */
+.bento-app-shell .sp-tab-flare {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  background:
+    radial-gradient(640px circle at 76% 16%, rgba(252, 211, 77, 0.28), rgba(245, 158, 11, 0.1) 40%, transparent 68%),
+    linear-gradient(105deg, transparent 36%, rgba(252, 211, 77, 0.14) 49%, transparent 62%);
+  animation: sp-flare 0.78s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.bento-app-shell .sp-tab-flare::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 52%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(252, 211, 77, 0.85), rgba(45, 212, 191, 0.7), transparent);
+  box-shadow: 0 0 26px rgba(252, 211, 77, 0.8);
+  animation: sp-flare-line 0.78s ease-out both;
+}
+
+/* ── Dynamic island nav upgrades ──────────────────────── */
+.bento-app-shell .dynamic-island-nav {
+  background-image: linear-gradient(110deg, rgba(15, 18, 25, 0.95) 0%, rgba(24, 20, 13, 0.95) 42%, rgba(10, 13, 18, 0.95) 100%);
+  background-size: 220% 100%;
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(245, 185, 66, 0.07), 0 12px 38px rgba(245, 158, 11, 0.12);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  animation: sp-nav-pan 12s ease-in-out infinite alternate;
+}
+.bento-app-shell .da-topbar .brand-logo {
+  filter: drop-shadow(0 0 9px rgba(245, 185, 66, 0.42));
+  transition: transform 0.3s ease, filter 0.3s ease;
+}
+.bento-app-shell .da-topbar .brand-logo:hover {
+  transform: rotate(-8deg) scale(1.1);
+  filter: drop-shadow(0 0 16px rgba(245, 185, 66, 0.78));
+}
+.bento-app-shell .da-brand {
+  background: linear-gradient(95deg, #ffffff 10%, #fde68a 45%, #ffffff 80%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: sp-gradient-pan 8s linear infinite;
+}
+.bento-app-shell .da-navtab {
+  transition: color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+.bento-app-shell .da-navtab:hover:not(:disabled) { transform: translateY(-1px); }
+.bento-app-shell .da-navtab.is-active {
+  color: #ffffff;
+  background: linear-gradient(180deg, rgba(245, 185, 66, 0.2), rgba(245, 185, 66, 0.06));
+  box-shadow: inset 0 0 0 1px rgba(245, 185, 66, 0.3), 0 6px 18px rgba(245, 158, 11, 0.14);
+}
+.bento-app-shell .da-navtab.is-active span[aria-hidden] {
+  width: 16px !important;
+  height: 3px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(90deg, #f5b942, #f27457) !important;
+  box-shadow: 0 0 12px rgba(245, 185, 66, 0.85);
+  bottom: -2px !important;
+  animation: sp-underline 2.2s ease-in-out infinite;
+}
+.bento-app-shell .da-syncbtn {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #ffffff, #fff1c7);
+  border-color: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 4px 18px rgba(255, 255, 255, 0.22), 0 0 26px rgba(245, 185, 66, 0.16);
+}
+.bento-app-shell .da-syncbtn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(110deg, transparent 32%, rgba(245, 185, 66, 0.45) 50%, transparent 68%);
+  transform: translateX(-130%);
+  animation: sp-btn-sheen 4.6s ease-in-out infinite;
+}
+.bento-app-shell .da-navicon:hover:not(:disabled) {
+  color: #fda08c;
+  background: rgba(242, 116, 87, 0.12);
+}
+
+/* ── Editorial tab headers: helios halo ───────────────── */
+.bento-app-shell .da-head {
+  isolation: isolate;
+  overflow: visible;
+}
+.bento-app-shell .da-head > * {
+  position: relative;
+  z-index: 2;
+}
+.bento-app-shell .da-head::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  right: -2%;
+  top: -110px;
+  width: min(460px, 50vw);
+  height: 380px;
+  background: radial-gradient(ellipse at 58% 42%, rgba(245, 185, 66, 0.3) 0%, rgba(242, 116, 87, 0.13) 36%, transparent 68%);
+  pointer-events: none;
+  animation: sp-breathe 7.5s ease-in-out infinite;
+}
+.bento-app-shell .da-head::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  right: 3%;
+  top: -72px;
+  width: 230px;
+  height: 230px;
+  border-radius: 50%;
+  border: 1px solid rgba(245, 185, 66, 0.22);
+  background:
+    repeating-radial-gradient(circle at 50% 50%, transparent 0 34px, rgba(245, 185, 66, 0.1) 35px 36px),
+    radial-gradient(circle at 50% 50%, rgba(245, 185, 66, 0.12), transparent 64%);
+  box-shadow: inset 0 0 60px rgba(245, 185, 66, 0.06), 0 0 60px rgba(245, 185, 66, 0.08);
+  opacity: 0.85;
+  pointer-events: none;
+  animation: sp-breathe 9s ease-in-out infinite reverse;
+}
+.bento-app-shell .da-head-title {
+  text-shadow: 0 2px 30px rgba(0, 0, 0, 0.45);
+}
+.bento-app-shell .da-grad {
+  background-image: linear-gradient(92deg, #fde68a 0%, #f5b942 30%, #fb923c 55%, #fde68a 80%, #f5b942 100%);
+  background-size: 220% auto;
+  animation: sp-gradient-pan 7s linear infinite;
+}
+
+/* ── Overview hero stage ──────────────────────────────── */
+.bento-app-shell .ov2-hero {
+  isolation: isolate;
+  background: #07090d;
+}
+.bento-app-shell .ov2-hero::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1.4px;
+  background: conic-gradient(
+    from var(--sp-angle, 0deg),
+    rgba(255, 255, 255, 0.08) 0deg,
+    rgba(245, 185, 66, 0.9) 48deg,
+    rgba(255, 237, 170, 1) 72deg,
+    rgba(255, 255, 255, 0.08) 118deg,
+    rgba(45, 212, 191, 0.6) 214deg,
+    rgba(255, 255, 255, 0.08) 286deg,
+    rgba(245, 185, 66, 0.9) 360deg
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: sp-border-spin 7s linear infinite;
+  z-index: 8;
+  pointer-events: none;
+  opacity: 0.95;
+}
+.bento-app-shell .ov2-hero-img {
+  opacity: 0.84;
+  scale: 1.07;
+  transform: translate3d(0, calc(var(--sp-scroll, 0) * -0.035px), 0);
+  animation: sp-kenburns 24s ease-in-out infinite alternate;
+  will-change: scale, transform;
+  filter: saturate(1.08) contrast(1.04);
+}
+.bento-app-shell .ov2-hero-shade {
+  z-index: 1;
+  background:
+    linear-gradient(100deg, rgba(7, 9, 13, 0.95) 22%, rgba(7, 9, 13, 0.76) 54%, rgba(20, 13, 4, 0.26) 100%),
+    linear-gradient(180deg, rgba(7, 9, 13, 0.16) 0%, transparent 38%, rgba(7, 9, 13, 0.88) 100%);
+}
+.bento-app-shell .ov2-hero-aura {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(560px circle at 84% 24%, rgba(252, 211, 77, 0.26) 0%, rgba(242, 116, 87, 0.12) 32%, transparent 66%);
+  mix-blend-mode: screen;
+  animation: sp-breathe 7s ease-in-out infinite;
+}
+.bento-app-shell .ov2-hero-rays {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  transform-origin: 84% 24%;
+  background: repeating-conic-gradient(from 0deg at 84% 24%, rgba(253, 230, 138, 0.15) 0deg 2.2deg, transparent 2.2deg 15deg);
+  -webkit-mask-image: radial-gradient(circle at 84% 24%, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.35) 22%, transparent 54%);
+  mask-image: radial-gradient(circle at 84% 24%, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.35) 22%, transparent 54%);
+  opacity: 0.55;
+  animation: sp-spin 80s linear infinite;
+  will-change: transform;
+}
+.bento-app-shell .ov2-hero-glint {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: radial-gradient(430px circle at var(--sp-cx, 72%) var(--sp-cy, 32%), rgba(253, 230, 138, 0.16), transparent 66%);
+  mix-blend-mode: screen;
+}
+.bento-app-shell .ov2-hero-scan {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 180px;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent 0%, rgba(253, 230, 138, 0.05) 55%, rgba(253, 230, 138, 0.2) 96%, transparent 100%);
+  mix-blend-mode: screen;
+  opacity: 0.7;
+  animation: sp-hero-scan 8s linear infinite;
+  will-change: transform;
+}
+.bento-app-shell .ov2-hero-inner,
+.bento-app-shell .ov2-kpis {
+  position: relative;
+  z-index: 3;
+}
+.bento-app-shell .ov2-num {
+  background-image: linear-gradient(100deg, #fde68a 0%, #f5b942 25%, #fb923c 45%, #fde68a 65%, #f5b942 85%, #fb923c 100%);
+  background-size: 220% auto;
+  animation: sp-gradient-pan 8s linear infinite;
+  filter: drop-shadow(0 10px 30px rgba(245, 158, 11, 0.38));
+}
+.bento-app-shell .ov2-title em {
+  text-shadow: 0 0 28px rgba(252, 211, 77, 0.35);
+}
+.bento-app-shell .ov2-live {
+  box-shadow: 0 0 20px rgba(245, 185, 66, 0.12);
+}
+.bento-app-shell .ov2-alert-chip {
+  animation: sp-alert-glow 2.8s ease-in-out infinite;
+}
+.bento-app-shell .ov2-btn-ghost {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+.bento-app-shell .ov2-hero .ov2-btn-primary {
+  animation: sp-btn-glow 3.6s ease-in-out infinite;
+}
+
+/* KPI strip */
+.bento-app-shell .ov2-kpis {
+  background: linear-gradient(180deg, rgba(8, 10, 13, 0.64), rgba(8, 10, 13, 0.48));
+}
+.bento-app-shell .ov2-kpi {
+  position: relative;
+  transition: background-color 0.25s ease;
+}
+.bento-app-shell .ov2-kpi::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(252, 211, 77, 0.65), transparent);
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.bento-app-shell .ov2-kpi:hover { background: rgba(245, 185, 66, 0.055); }
+.bento-app-shell .ov2-kpi:hover::before { opacity: 1; }
+.bento-app-shell .ov2-kpi-val { text-shadow: 0 0 24px rgba(0, 0, 0, 0.35); }
+.bento-app-shell .ov2-kpi-val-gain { text-shadow: 0 0 22px rgba(245, 185, 66, 0.25); }
+
+/* Gauge card */
+.bento-app-shell .ov2-gauge-card {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(64% 52% at 50% 44%, rgba(245, 158, 11, 0.15) 0%, rgba(242, 116, 87, 0.05) 40%, transparent 72%),
+    linear-gradient(180deg, rgba(16, 19, 24, 0.88), rgba(8, 10, 14, 0.82));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 26px 62px rgba(0, 0, 0, 0.5), 0 0 70px rgba(245, 158, 11, 0.1);
+}
+.bento-app-shell .ov2-gauge-card::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1.2px;
+  background: conic-gradient(
+    from var(--sp-angle, 0deg),
+    rgba(255, 255, 255, 0.06) 0deg,
+    rgba(245, 185, 66, 0.8) 58deg,
+    rgba(255, 255, 255, 0.06) 122deg,
+    rgba(255, 255, 255, 0.06) 190deg,
+    rgba(45, 212, 191, 0.6) 250deg,
+    rgba(255, 255, 255, 0.06) 318deg,
+    rgba(245, 185, 66, 0.8) 360deg
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: sp-border-spin 9s linear infinite reverse;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0.85;
+}
+.bento-app-shell .ov2-gauge-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(300px circle at var(--sp-cx, 50%) var(--sp-cy, 20%), rgba(253, 230, 138, 0.15), transparent 65%);
+  mix-blend-mode: screen;
+}
+.bento-app-shell .ov2-gauge-card > * {
+  position: relative;
+  z-index: 1;
+}
+.bento-app-shell .ov2-gauge {
+  margin-top: 4px;
+}
+.bento-app-shell .ov2-gauge-center { top: 51.5%; }
+.bento-app-shell .ov2-gauge-pct { text-shadow: 0 0 26px rgba(252, 211, 77, 0.28); }
+.bento-app-shell .ov2-gauge-orbit-ring {
+  transform-origin: 110px 102px;
+  transform-box: view-box;
+  animation: sp-spin 44s linear infinite;
+}
+.bento-app-shell .ov2-gauge-orbiter {
+  transform-origin: 110px 102px;
+  transform-box: view-box;
+  animation: sp-spin 15s linear infinite;
+}
+.bento-app-shell .ov2-gauge-core {
+  transform-origin: 110px 102px;
+  transform-box: view-box;
+  animation: sp-breathe 4.2s ease-in-out infinite;
+}
+.bento-app-shell .ov2-gauge-tip-halo { animation: sp-halo-fade 1.8s ease-in-out infinite; }
+
+/* Wash ticket */
+.bento-app-shell .ov2-ticket {
+  position: relative;
+  isolation: isolate;
+  background-image:
+    radial-gradient(560px circle at 0% 0%, rgba(245, 185, 66, 0.14), transparent 55%),
+    radial-gradient(520px circle at 82% 20%, rgba(45, 212, 191, 0.07), transparent 60%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015));
+}
+.bento-app-shell .ov2-ticket::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(252, 211, 77, 0.85), rgba(45, 212, 191, 0.5), transparent);
+  z-index: 4;
+  pointer-events: none;
+}
+.bento-app-shell .ov2-ticket::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(420px circle at var(--sp-cx, 40%) var(--sp-cy, 30%), rgba(253, 230, 138, 0.11), transparent 65%);
+  z-index: 1;
+  mix-blend-mode: screen;
+}
+.bento-app-shell .ov2-stub,
+.bento-app-shell .ov2-chart {
+  position: relative;
+  z-index: 2;
+}
+.bento-app-shell .ov2-stub {
+  background-image: linear-gradient(135deg, rgba(245, 185, 66, 0.07), transparent 46%);
+}
+.bento-app-shell .ov2-stub-pivot {
+  animation: sp-pivot 3.4s ease-in-out infinite;
+}
+.bento-app-shell .ov2-stub-pivot::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 1px solid rgba(252, 211, 77, 0.6);
+  animation: sp-ping 2.2s ease-out infinite;
+  pointer-events: none;
+}
+.bento-app-shell .ov2-wash-flag {
+  animation: sp-flag-glow 2.4s ease-in-out infinite;
+}
+.bento-app-shell .ov2-now-pill {
+  box-shadow: 0 0 22px rgba(255, 255, 255, 0.25), 0 6px 16px rgba(0, 0, 0, 0.35);
+}
+.bento-app-shell .ov2-bars-box::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: linear-gradient(to top, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 100% 25%;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  opacity: 0.75;
+}
+.bento-app-shell .ov2-bar {
+  position: relative;
+  transition: scale 0.2s ease, filter 0.2s ease, opacity 0.2s ease;
+}
+.bento-app-shell .ov2-bar-dust {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 8px 16px rgba(217, 119, 6, 0.18);
+}
+.bento-app-shell .ov2-bar-wash {
+  overflow: hidden;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 0 24px rgba(52, 211, 153, 0.4);
+}
+.bento-app-shell .ov2-bar-wash::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 42%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.48), transparent);
+  animation: sp-wash-glint 2.6s ease-in-out infinite;
+  pointer-events: none;
+}
+.bento-app-shell .ov2-bar-btn:hover .ov2-bar,
+.bento-app-shell .ov2-bar-btn.is-focus .ov2-bar {
+  scale: 1.035 1.045;
+  filter: brightness(1.14);
+}
+.bento-app-shell .ov2-bar-btn.is-focus .ov2-bar-wash { filter: brightness(1.2); }
+
+/* Instrument cards + shared panels */
+.bento-app-shell .ov2-card {
+  position: relative;
+  overflow: hidden;
+  background-image:
+    radial-gradient(500px circle at 0% 0%, rgba(245, 185, 66, 0.07), transparent 55%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.012));
+}
+.bento-app-shell .da-card {
+  position: relative;
+  overflow: hidden;
+  background-image:
+    radial-gradient(620px circle at 100% 0%, rgba(245, 185, 66, 0.065), transparent 58%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.012));
+  transition: border-color 0.3s ease, box-shadow 0.3s ease;
+}
+.bento-app-shell .ov2-card::before,
+.bento-app-shell .da-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 22px;
+  right: 22px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(252, 211, 77, 0.75), rgba(45, 212, 191, 0.4), transparent);
+  opacity: 0.55;
+  z-index: 3;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+.bento-app-shell .ov2-card:hover::before,
+.bento-app-shell .da-card:hover::before { opacity: 1; }
+.bento-app-shell .ov2-card::after,
+.bento-app-shell .da-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 2;
+  background: radial-gradient(460px circle at var(--sp-cx, 50%) var(--sp-cy, 0%), rgba(253, 230, 138, 0.12), rgba(245, 185, 66, 0.04) 35%, transparent 68%);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  mix-blend-mode: screen;
+}
+.bento-app-shell .ov2-card:hover::after,
+.bento-app-shell .da-card:hover::after { opacity: 1; }
+.bento-app-shell .ov2-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(245, 185, 66, 0.4);
+  box-shadow: 0 30px 64px rgba(0, 0, 0, 0.48), 0 0 36px rgba(245, 158, 11, 0.08);
+}
+.bento-app-shell .da-card:hover {
+  border-color: rgba(245, 185, 66, 0.26);
+  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.46), 0 0 0 1px rgba(245, 185, 66, 0.06);
+}
+.bento-app-shell .ov2-card-icon,
+.bento-app-shell .da-iconbox {
+  box-shadow: 0 0 22px rgba(245, 158, 11, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.bento-app-shell .ov2-readlist li { transition: background-color 0.2s ease; }
+.bento-app-shell .ov2-card:hover .ov2-readlist-ic {
+  color: #fcd34d;
+  border-color: rgba(245, 185, 66, 0.28);
+}
+.bento-app-shell .ov2-pm10-marker { animation: ov2-marker-pulse 2s ease-in-out infinite, sp-halo-fade 1.3s ease-in-out infinite; }
+
+/* Forecast ROI */
+.bento-app-shell .da-roi-net {
+  position: relative;
+  padding-left: 18px;
+}
+.bento-app-shell .da-roi-net::before {
+  content: "";
+  position: absolute;
+  right: -18px;
+  top: -34px;
+  width: 190px;
+  height: 190px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(52, 211, 153, 0.2), transparent 66%);
+  animation: sp-breathe 5.5s ease-in-out infinite;
+}
+.bento-app-shell .da-roi-net-val.is-pos { text-shadow: 0 0 30px rgba(52, 211, 153, 0.34); }
+.bento-app-shell .da-roi-net-val.is-neg { text-shadow: 0 0 30px rgba(251, 113, 133, 0.32); }
+.bento-app-shell .da-roi-bar {
+  height: 16px;
+  background: linear-gradient(90deg, #06080b, #0d1117);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6), 0 0 22px rgba(52, 211, 153, 0.06);
+}
+.bento-app-shell .da-roi-cost,
+.bento-app-shell .da-roi-benefit {
+  position: relative;
+  overflow: hidden;
+}
+.bento-app-shell .da-roi-cost::after,
+.bento-app-shell .da-roi-benefit::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 20%, rgba(255, 255, 255, 0.55) 50%, transparent 80%);
+  transform: translateX(-130%);
+  animation: sp-roi-sheen 3.4s ease-in-out infinite;
+}
+.bento-app-shell .da-roi-benefit::after { animation-delay: 0.45s; }
+.bento-app-shell .da-verdict {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.bento-app-shell .da-verdict.is-go {
+  box-shadow: 0 0 26px rgba(16, 185, 129, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.bento-app-shell .da-verdict.is-go svg {
+  filter: drop-shadow(0 0 8px rgba(52, 211, 153, 0.6));
+}
+.bento-app-shell .da-btn-wa {
+  animation: sp-wa-glow 3.5s ease-in-out infinite;
+}
+
+/* Inverter tiles */
+.bento-app-shell .da-inv {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.018));
+  transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+.bento-app-shell .da-inv::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(320px circle at var(--sp-cx, 50%) var(--sp-cy, 0%), rgba(253, 230, 138, 0.16), transparent 65%);
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  mix-blend-mode: screen;
+}
+.bento-app-shell .da-inv::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 18px;
+  right: 18px;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(252, 211, 77, 0.65), transparent);
+  opacity: 0.4;
+  transition: opacity 0.25s ease;
+}
+.bento-app-shell .da-inv:hover::before { opacity: 1; }
+.bento-app-shell .da-inv:hover::after { opacity: 1; }
+.bento-app-shell .da-inv:hover {
+  transform: translateY(-4px);
+  border-color: rgba(245, 185, 66, 0.4);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.38), 0 0 34px rgba(245, 158, 11, 0.1);
+}
+.bento-app-shell .da-inv > * {
+  position: relative;
+  z-index: 1;
+}
+.bento-app-shell .da-inv > .da-inv-ghost {
+  position: absolute;
+  right: 14px;
+  bottom: -18px;
+  z-index: 0;
+  font-family: "Space Grotesk", "Inter Variable", system-ui, sans-serif;
+  font-size: 92px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.06em;
+  color: rgba(255, 255, 255, 0.04);
+  pointer-events: none;
+  transition: color 0.3s ease, transform 0.3s ease;
+}
+.bento-app-shell .da-inv:hover > .da-inv-ghost {
+  color: rgba(245, 185, 66, 0.1);
+  transform: translateY(-4px);
+}
+.bento-app-shell .da-inv-id i {
+  animation: ov2-dot-pulse 2.2s ease-in-out infinite;
+  animation-delay: calc(var(--sp-i, 0) * -0.34s);
+}
+.bento-app-shell .da-inv.is-hot {
+  border-color: rgba(242, 116, 87, 0.34);
+  background: linear-gradient(135deg, rgba(242, 116, 87, 0.08), rgba(255, 255, 255, 0.018));
+}
+.bento-app-shell .da-inv.is-hot .da-inv-id i {
+  background: #f27457;
+  box-shadow: 0 0 12px rgba(242, 116, 87, 0.7);
+}
+.bento-app-shell .da-inv.is-offline .da-inv-ghost { color: rgba(148, 163, 184, 0.05); }
+.bento-app-shell .da-inv-fill {
+  position: relative;
+  overflow: hidden;
+}
+.bento-app-shell .da-inv-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 18%, rgba(255, 255, 255, 0.58) 50%, transparent 82%);
+  transform: translateX(-130%);
+  animation: sp-bar-shine 3.1s linear infinite;
+  animation-delay: calc(var(--sp-i, 0) * -0.47s);
+}
+.bento-app-shell .da-inv-fill.is-offline::after { display: none; }
+.bento-app-shell .da-inv-track {
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+/* Settings calibration */
+.bento-app-shell .da-subpanel {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    linear-gradient(135deg, rgba(245, 185, 66, 0.055), rgba(255, 255, 255, 0.015));
+}
+.bento-app-shell .da-subpanel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.028) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.028) 1px, transparent 1px);
+  background-size: 34px 34px;
+  -webkit-mask-image: radial-gradient(ellipse at 20% 0%, #000, transparent 72%);
+  mask-image: radial-gradient(ellipse at 20% 0%, #000, transparent 72%);
+  z-index: 0;
+}
+.bento-app-shell .da-subpanel > * {
+  position: relative;
+  z-index: 1;
+}
+.bento-app-shell .da-field {
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+}
+.bento-app-shell .da-field:focus-within {
+  background-color: #0d1016;
+  box-shadow: 0 0 0 3px rgba(245, 185, 66, 0.18), 0 0 28px rgba(245, 158, 11, 0.14);
+}
+.bento-app-shell .da-stat-tile {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 0 26px rgba(52, 211, 153, 0.08);
+}
+.bento-app-shell .da-table tbody tr {
+  transition: background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+/* Footer glow line */
+.bento-app-shell > main > footer {
+  border-top-color: rgba(255, 255, 255, 0.12);
+  background: linear-gradient(90deg, transparent, rgba(245, 185, 66, 0.05), transparent);
+  border-radius: 12px;
+}
+
+/* ── Responsive tuning ────────────────────────────────── */
+@media (max-width: 760px) {
+  .bento-app-shell .da-head::before,
+  .bento-app-shell .da-head::after { display: none; }
+  .bento-app-shell .sp-orbit { opacity: 0.55; }
+  .bento-app-shell .ov2-hero-rays { opacity: 0.32; }
+  .bento-app-shell .da-roi-net { padding-left: 0; }
+  .bento-app-shell .da-roi-net::before { display: none; }
+}
+@media (max-width: 640px) {
+  .bento-app-shell .sp-ticker-tag {
+    padding: 9px 11px;
+    font-size: 9.5px;
+    letter-spacing: 0.1em;
+  }
+  .bento-app-shell .sp-ticker-group { gap: 22px; padding-right: 22px; }
+  .bento-app-shell .sp-grid { height: 34vh; opacity: 0.17; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bento-app-shell .sp-aurora,
+  .bento-app-shell .sp-grid,
+  .bento-app-shell .sp-orbit,
+  .bento-app-shell .sp-ticker-track,
+  .bento-app-shell .sp-ticker-tag i,
+  .bento-app-shell .sp-tab-flare,
+  .bento-app-shell .sp-tab-flare::after,
+  .bento-app-shell .dynamic-island-nav,
+  .bento-app-shell .da-brand,
+  .bento-app-shell .da-syncbtn::after,
+  .bento-app-shell .da-navtab.is-active span[aria-hidden],
+  .bento-app-shell .da-head::before,
+  .bento-app-shell .da-head::after,
+  .bento-app-shell .da-grad,
+  .bento-app-shell .ov2-hero::before,
+  .bento-app-shell .ov2-hero-img,
+  .bento-app-shell .ov2-hero-aura,
+  .bento-app-shell .ov2-hero-rays,
+  .bento-app-shell .ov2-hero-scan,
+  .bento-app-shell .ov2-num,
+  .bento-app-shell .ov2-alert-chip,
+  .bento-app-shell .ov2-hero .ov2-btn-primary,
+  .bento-app-shell .ov2-gauge-card::before,
+  .bento-app-shell .ov2-gauge-orbit-ring,
+  .bento-app-shell .ov2-gauge-orbiter,
+  .bento-app-shell .ov2-gauge-core,
+  .bento-app-shell .ov2-gauge-tip-halo,
+  .bento-app-shell .ov2-stub-pivot,
+  .bento-app-shell .ov2-stub-pivot::before,
+  .bento-app-shell .ov2-wash-flag,
+  .bento-app-shell .ov2-bar-wash::after,
+  .bento-app-shell .ov2-pm10-marker,
+  .bento-app-shell .da-roi-net::before,
+  .bento-app-shell .da-roi-cost::after,
+  .bento-app-shell .da-roi-benefit::after,
+  .bento-app-shell .da-btn-wa,
+  .bento-app-shell .da-inv-id i,
+  .bento-app-shell .da-inv-fill::after {
+    animation: none !important;
+  }
+  .bento-app-shell .sp-ticker-viewport {
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .bento-app-shell .sp-ticker {
+    flex-wrap: wrap;
+  }
+  .bento-app-shell .sp-ticker-track {
+    width: auto;
+  }
+  .bento-app-shell .sp-ticker-group {
+    flex-wrap: wrap;
+    row-gap: 8px;
+    padding: 10px 14px;
+  }
+  .bento-app-shell .sp-ticker-group[aria-hidden="true"] { display: none; }
+  .bento-app-shell .da-inv:hover,
+  .bento-app-shell .ov2-card:hover { transform: none !important; }
+  .bento-app-shell .da-navtab:hover:not(:disabled) { transform: none !important; }
+  .bento-app-shell .da-topbar .brand-logo:hover { transform: none !important; }
+  .bento-app-shell .ov2-bar-btn:hover .ov2-bar,
+  .bento-app-shell .ov2-bar-btn.is-focus .ov2-bar { scale: 1 1; }
+}
