@@ -10,6 +10,7 @@ import {
   CartesianGrid,
   Tooltip,
   ReferenceLine,
+  ReferenceDot,
 } from "recharts";
 import {
   Zap,
@@ -24,6 +25,7 @@ import {
   ShieldCheck,
   Satellite,
   CalendarClock,
+  TrendingUp,
 } from "lucide-react";
 import { day, fmt, money } from "./economics";
 import solarHeroImg from "./assets/solar-hero.jpg";
@@ -940,6 +942,162 @@ export function ForecastChartCard({ daily, plan, forecast, status, hours }) {
             </ResponsiveContainer>
           </div>
         )}
+      </div>
+    </section>
+  );
+}
+
+function BreakevenTooltip({ active, payload }) {
+  if (!active || !payload?.length) return null;
+  const r = payload[0].payload;
+  const isGain = r.net_delta_inr >= 0;
+  return (
+    <div className="tip da-tip">
+      <b>{day(r.date, true)}</b>
+      <div className="flex justify-between gap-4">
+        <span>Daily Loss</span>
+        <strong>{money(r.daily_loss_inr)}</strong>
+      </div>
+      <div className="flex justify-between gap-4">
+        <span>Cumulative Loss</span>
+        <strong className="text-amber-300">{money(r.cumulative_loss_inr)}</strong>
+      </div>
+      <div className="flex justify-between gap-4">
+        <span>Wash Cost</span>
+        <strong>{money(r.wash_cost_inr)}</strong>
+      </div>
+      <div className="flex justify-between gap-4">
+        <span>{isGain ? "Net Gain" : "Deficit"}</span>
+        <strong className={isGain ? "text-emerald-400" : "text-rose-300"}>
+          {isGain ? "+" : ""}
+          {money(r.net_delta_inr)}
+        </strong>
+      </div>
+    </div>
+  );
+}
+
+export function BreakevenCrossingCard({ plan, cost }) {
+  const washCostInr = Number(plan?.washCostInr ?? cost ?? 0);
+  const fcRows = plan?.rows || [];
+  const breakevenDate =
+    plan?.breakevenDate ??
+    fcRows.find((r) => Number(r.cumulative_loss_inr || 0) >= washCostInr)?.date ??
+    null;
+  const breakevenRow = breakevenDate
+    ? fcRows.find((r) => r.date === breakevenDate) ?? null
+    : null;
+
+  const chartRows = fcRows.map((r) => {
+    const cumLoss = Number(r.cumulative_loss_inr || 0);
+    return {
+      date: r.date,
+      daily_loss_inr: Number(r.daily_loss_inr || 0),
+      cumulative_loss_inr: cumLoss,
+      wash_cost_inr: washCostInr,
+      net_delta_inr: cumLoss - washCostInr,
+    };
+  });
+
+  return (
+    <section className="da-card da-panel">
+      <div className="da-card-head">
+        <div>
+          <h2 className="da-card-title">
+            <span className="da-iconbox">
+              <TrendingUp className="w-5 h-5" />
+            </span>
+            Cumulative Loss (₹) vs. Wash Cost
+          </h2>
+          <p className="da-card-sub">
+            14-day revenue bleed crossover against saved wash cost ({money(washCostInr)})
+          </p>
+        </div>
+        {breakevenRow ? (
+          <span className="ov2-pill ov2-pill-calm">
+            <i aria-hidden="true" />
+            Break-even &middot; {day(breakevenRow.date)}
+          </span>
+        ) : (
+          <span className="ov2-pill ov2-pill-muted">
+            <i aria-hidden="true" />
+            No break-even in 14d
+          </span>
+        )}
+      </div>
+
+      <div className="h-[280px] w-full">
+        <ResponsiveContainer>
+          <ComposedChart
+            data={chartRows}
+            margin={{ top: 18, left: 10, right: 18, bottom: 4 }}
+          >
+            <defs>
+              <linearGradient id="breakevenGoldGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#F5B942" stopOpacity={0.34} />
+                <stop offset="100%" stopColor="#F5B942" stopOpacity={0.02} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid stroke="#1e293b" strokeDasharray="3 4" vertical={false} />
+            <XAxis
+              {...axisProps}
+              dataKey="date"
+              tickFormatter={(d) => day(d)}
+              minTickGap={22}
+              tickMargin={10}
+            />
+            <YAxis
+              {...axisProps}
+              width={86}
+              tickFormatter={(v) => money(v)}
+              domain={[0, (dataMax) => Math.max(Number(dataMax || 0) * 1.1, washCostInr * 1.15, 1000)]}
+            />
+            <Tooltip
+              isAnimationActive={false}
+              cursor={{ stroke: "#64748b", strokeDasharray: "4 3" }}
+              content={<BreakevenTooltip />}
+            />
+            <ReferenceLine
+              y={washCostInr}
+              stroke="#94a3b8"
+              strokeDasharray="6 4"
+              strokeWidth={1.75}
+              label={{
+                value: `Wash Cost · ${money(washCostInr)}`,
+                position: "insideTopRight",
+                fill: "#e2e8f0",
+                fontSize: 11,
+                fontWeight: 700,
+              }}
+            />
+            {breakevenRow && (
+              <ReferenceLine
+                x={breakevenRow.date}
+                stroke="#4DB6AC"
+                strokeDasharray="4 4"
+                strokeWidth={1.5}
+              />
+            )}
+            <Area
+              type="monotone"
+              dataKey="cumulative_loss_inr"
+              stroke="#F5B942"
+              strokeWidth={3}
+              fill="url(#breakevenGoldGrad)"
+              isAnimationActive={false}
+            />
+            {breakevenRow && (
+              <ReferenceDot
+                x={breakevenRow.date}
+                y={breakevenRow.cumulative_loss_inr}
+                r={6}
+                fill="#4DB6AC"
+                stroke="#0b0d10"
+                strokeWidth={2}
+              />
+            )}
+          </ComposedChart>
+        </ResponsiveContainer>
       </div>
     </section>
   );

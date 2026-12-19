@@ -15,7 +15,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { utility, profiles, project, hourly, fmt } from "./economics";
-import { OverviewBento, ForecastChartCard } from "./Charts";
+import { OverviewBento, ForecastChartCard, BreakevenCrossingCard } from "./Charts";
 import { ForecastRoiCard, InvertersWashLogTab, PlantSettingsTab } from "./Operations";
 import { Login, SolarCleanLogo } from "./Login";
 import { SolarBootSequence } from "./SolarBootSequence";
@@ -670,6 +670,7 @@ function Dashboard({
             status={status}
             hours={hours}
           />
+          <BreakevenCrossingCard plan={plan} cost={valid ? cost : baseCost} />
           <ForecastRoiCard
             {...{
               plan,

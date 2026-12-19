@@ -28,6 +28,7 @@ export function project(days, cost, tariff, baseline) {
     const net = losses.slice(i).reduce((a, b) => a + b, 0) - cost;
     return {
       ...d,
+      daily_loss_inr: losses[i],
       cumulative_loss_inr: cumulative,
       net,
       rainWindow: days
