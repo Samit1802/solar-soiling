@@ -5813,3 +5813,181 @@ main.wrap {
   .bento-app-shell .ov2-bar-btn:hover .ov2-bar,
   .bento-app-shell .ov2-bar-btn.is-focus .ov2-bar { scale: 1 1; }
 }
+
+/* =========================================================
+   KINETIC DATA LAYER — living charts, sparklines & sweeps
+   Scoped under .bento-app-shell (dashboard only, never Login).
+   ========================================================= */
+@keyframes kt-tile-in {
+  from { opacity: 0; transform: translateY(16px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes kt-row-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes kt-dot-pulse {
+  0%, 100% { opacity: 0.14; }
+  50% { opacity: 0.34; }
+}
+
+/* ── KPI sparklines ───────────────────────────────────── */
+.bento-app-shell .kt-spark {
+  display: block;
+  width: 100%;
+  height: 30px;
+  overflow: visible;
+}
+.bento-app-shell .ov2-kpi-spark { margin-top: 10px; }
+.bento-app-shell .kt-spark .kt-spark-line {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  transition: stroke-dashoffset 1.25s cubic-bezier(0.22, 1, 0.36, 1) 0.15s;
+}
+.bento-app-shell .kt-spark.is-in .kt-spark-line { stroke-dashoffset: 0; }
+.bento-app-shell .kt-spark .kt-spark-area {
+  opacity: 0;
+  transition: opacity 0.8s ease 0.55s;
+}
+.bento-app-shell .kt-spark.is-in .kt-spark-area { opacity: 1; }
+.bento-app-shell .kt-spark .kt-spark-dot-halo { animation: kt-dot-pulse 1.8s ease-in-out infinite; }
+
+/* ── Chart pointer frame ──────────────────────────────── */
+.bento-app-shell .kt-chart { position: relative; }
+.bento-app-shell .kt-chart-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+  mix-blend-mode: screen;
+}
+.bento-app-shell .kt-chart-line {
+  position: absolute;
+  top: 5%;
+  bottom: 9%;
+  left: var(--kt-x, 50%);
+  width: 1px;
+  background: linear-gradient(180deg, transparent, rgba(252, 211, 77, 0.9) 18%, rgba(245, 185, 66, 0.9) 82%, transparent);
+  box-shadow: 0 0 14px rgba(245, 185, 66, 0.55);
+  transition: left 0.07s linear;
+}
+.bento-app-shell .kt-chart-halo {
+  position: absolute;
+  left: var(--kt-x, 50%);
+  top: var(--kt-y, 50%);
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle, rgba(252, 211, 77, 0.22), rgba(245, 158, 11, 0.07) 42%, transparent 68%);
+  transition: left 0.07s linear, top 0.07s linear;
+}
+.bento-app-shell .kt-chart-ring {
+  position: absolute;
+  left: var(--kt-x, 50%);
+  top: var(--kt-y, 50%);
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid rgba(252, 211, 77, 0.75);
+  box-shadow: 0 0 16px rgba(245, 185, 66, 0.45), inset 0 0 10px rgba(245, 185, 66, 0.25);
+  transform: translate(-50%, -50%);
+  transition: left 0.07s linear, top 0.07s linear;
+}
+.bento-app-shell .kt-chart .recharts-active-dot circle {
+  filter: drop-shadow(0 0 6px rgba(245, 185, 66, 0.9));
+}
+@media (hover: none) {
+  .bento-app-shell .kt-chart-overlay { display: none; }
+}
+
+/* ── Overview bars wait for scroll ────────────────────── */
+.bento-app-shell .ov2-bars-box .ov2-bar {
+  animation: none;
+  transform: scaleY(0);
+  opacity: 0.35;
+  transition:
+    transform 0.75s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--kt-i, 0) * 45ms),
+    opacity 0.45s ease calc(var(--kt-i, 0) * 45ms),
+    scale 0.2s ease,
+    filter 0.2s ease;
+}
+.bento-app-shell .ov2-bars-box.is-in .ov2-bar {
+  transform: scaleY(1);
+  opacity: 1;
+}
+
+/* ── Split bar + PM10 marker sweeps ───────────────────── */
+.bento-app-shell .ov2-split:not(.is-in) .ov2-split-done { width: 0 !important; }
+.bento-app-shell .ov2-pm10-scale:not(.is-in) .ov2-pm10-marker { left: 3% !important; }
+.bento-app-shell .ov2-pm10-marker {
+  transition: left 1s cubic-bezier(0.22, 1, 0.36, 1) 0.15s;
+}
+
+/* ── Readlist stagger ─────────────────────────────────── */
+.bento-app-shell .ov2-readlist.is-in li {
+  animation: kt-row-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.bento-app-shell .ov2-readlist.is-in li:nth-child(1) { animation-delay: 0ms; }
+.bento-app-shell .ov2-readlist.is-in li:nth-child(2) { animation-delay: 70ms; }
+.bento-app-shell .ov2-readlist.is-in li:nth-child(3) { animation-delay: 140ms; }
+.bento-app-shell .ov2-readlist.is-in li:nth-child(4) { animation-delay: 210ms; }
+
+/* ── ROI bar sweep ────────────────────────────────────── */
+.bento-app-shell .da-roi-barwrap:not(.is-in) .da-roi-cost { width: 0 !important; }
+.bento-app-shell .da-roi-barwrap .da-roi-cost {
+  transition: width 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.1s;
+}
+.bento-app-shell .da-roi-barwrap .da-roi-benefit {
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.3s;
+}
+.bento-app-shell .da-roi-barwrap.is-in .da-roi-benefit { transform: scaleX(1); }
+
+/* ── Inverter tiles stagger + fill sweep ──────────────── */
+.bento-app-shell .da-inv-grid:not(.is-in) .da-inv {
+  opacity: 0;
+  transform: translateY(14px);
+}
+.bento-app-shell .da-inv-grid.is-in .da-inv {
+  animation: kt-tile-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--kt-i, 0) * 70ms);
+}
+.bento-app-shell .da-inv-grid:not(.is-in) .da-inv-fill { width: 0 !important; }
+.bento-app-shell .da-inv-fill {
+  transition: width 0.9s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--kt-i, 0) * 70ms + 120ms);
+}
+
+/* ── Table row reveals ────────────────────────────────── */
+.bento-app-shell .kt-rows.is-in tbody tr {
+  animation: kt-row-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--kt-i, 0) * 65ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bento-app-shell .kt-spark .kt-spark-line {
+    stroke-dashoffset: 0;
+    transition: none;
+  }
+  .bento-app-shell .kt-spark .kt-spark-area { opacity: 1; transition: none; }
+  .bento-app-shell .kt-spark .kt-spark-dot-halo { animation: none; }
+  .bento-app-shell .kt-chart-overlay { display: none; }
+  .bento-app-shell .ov2-bars-box .ov2-bar {
+    transform: scaleY(1);
+    opacity: 1;
+    transition: none;
+  }
+  .bento-app-shell .ov2-pm10-marker { transition: none; }
+  .bento-app-shell .da-roi-barwrap .da-roi-benefit {
+    transform: scaleX(1);
+    transition: none;
+  }
+  .bento-app-shell .da-roi-barwrap .da-roi-cost,
+  .bento-app-shell .da-inv-fill { transition: none; }
+  .bento-app-shell .da-inv-grid.is-in .da-inv,
+  .bento-app-shell .kt-rows.is-in tbody tr,
+  .bento-app-shell .ov2-readlist.is-in li { animation: none !important; }
+}

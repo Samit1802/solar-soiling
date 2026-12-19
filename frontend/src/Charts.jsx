@@ -28,6 +28,8 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { day, fmt, money } from "./economics";
+import { KineticChartFrame, KineticSparkline } from "./Kinetic";
+import { useInViewOnce } from "./useInViewOnce";
 import solarHeroImg from "./assets/solar-hero.jpg";
 
 const energyFmt = (kwh) =>
@@ -280,6 +282,10 @@ export function OverviewBento({
   animateEntrance: _animateEntrance = false,
 }) {
   const [hoveredBar, setHoveredBar] = useState(null);
+  const [barsRef, barsInView] = useInViewOnce({ threshold: 0.3 });
+  const [splitRef, splitInView] = useInViewOnce({ threshold: 0.4 });
+  const [pm10Ref, pm10InView] = useInViewOnce({ threshold: 0.4 });
+  const [readRef, readInView] = useInViewOnce({ threshold: 0.25 });
   const soilingPct = Number(s?.current_soiling_pct || 0);
   const deliveredNum = 100 - Math.min(100, Math.max(0, soilingPct));
   const deliveredAnimated = useCountUp(deliveredNum);
@@ -349,6 +355,29 @@ export function OverviewBento({
       : rows14[washIdx >= 0 ? washIdx : 0];
   const focusIsWash = Boolean(
     focusRow && washIdx >= 0 && rows14.indexOf(focusRow) === washIdx,
+  );
+
+  const seriesFromRows = (pick, fallback) => {
+    const vals = rows14
+      .map(pick)
+      .map(Number)
+      .filter((v) => Number.isFinite(v));
+    return vals.length > 1 ? vals : fallback;
+  };
+  const ramp = (value, factors = [0.55, 0.75, 0.9, 1]) =>
+    factors.map((f) => Number(value || 0) * f);
+  const lost24Spark = seriesFromRows(
+    (r) => r.predicted_lost_kwh,
+    ramp(s?.last_24h_lost_kwh),
+  );
+  const bleedSpark = seriesFromRows((r) => r.daily_loss_inr, ramp(dailyRevLoss));
+  const totalLossSpark = seriesFromRows(
+    (r) => r.cumulative_loss_inr,
+    ramp(totalRevLoss),
+  );
+  const netSpark = seriesFromRows(
+    (r) => Number(r.cumulative_loss_inr || 0) - washCostInr,
+    [0, 0.35, 0.7, 1].map((f) => (totalRevLoss - washCostInr) * f),
   );
 
   return (
@@ -462,6 +491,7 @@ export function OverviewBento({
               <AnimatedNumber value={s?.last_24h_lost_kwh} format={(v) => fmt(v, 0)} />
               <small>kWh</small>
             </span>
+            <KineticSparkline data={lost24Spark} tone="hot" className="ov2-kpi-spark" />
           </div>
           <div className="ov2-kpi">
             <span className="ov2-kpi-label">Revenue bleed</span>
@@ -469,6 +499,7 @@ export function OverviewBento({
               <AnimatedNumber value={dailyRevLoss} format={(v) => money(v)} />
               <small>per day</small>
             </span>
+            <KineticSparkline data={bleedSpark} tone="coral" className="ov2-kpi-spark" />
           </div>
           <div className="ov2-kpi">
             <span className="ov2-kpi-label">Lost since last wash</span>
@@ -476,6 +507,7 @@ export function OverviewBento({
               <AnimatedNumber value={totalRevLoss} format={(v) => money(v)} />
               <small>{daysSinceWash}d</small>
             </span>
+            <KineticSparkline data={totalLossSpark} tone="amber" className="ov2-kpi-spark" />
           </div>
           <div className="ov2-kpi">
             <span className="ov2-kpi-label">
@@ -484,6 +516,7 @@ export function OverviewBento({
             <span className="ov2-kpi-val ov2-kpi-val-gain">
               <AnimatedNumber value={plan?.savings || 0} format={(v) => money(v)} />
             </span>
+            <KineticSparkline data={netSpark} tone="gain" className="ov2-kpi-spark" />
           </div>
         </div>
       </section>
@@ -530,7 +563,7 @@ export function OverviewBento({
           </div>
 
           <div className="ov2-chart-stage">
-            <div className="ov2-bars-box">
+            <div ref={barsRef} className={`ov2-bars-box ${barsInView ? "is-in" : ""}`}>
 
             {washIdx >= 0 && rows14.length > 0 && (
               <span
@@ -565,7 +598,7 @@ export function OverviewBento({
                     type="button"
                     role="listitem"
                     className={"ov2-bar-btn" + (isFocus ? " is-focus" : "")}
-                    style={{ animationDelay: `${idx * 40}ms` }}
+                    style={{ animationDelay: `${idx * 40}ms`, "--kt-i": idx }}
                     onMouseEnter={() => setHoveredBar(idx)}
                     onFocus={() => setHoveredBar(idx)}
                     onMouseLeave={() => setHoveredBar(null)}
@@ -635,7 +668,7 @@ export function OverviewBento({
             <h2>Clean-sky energy</h2>
           </header>
 
-          <div className="ov2-split" aria-hidden="true">
+          <div ref={splitRef} className={`ov2-split ${splitInView ? "is-in" : ""}`} aria-hidden="true">
             <span className="ov2-split-done" style={{ width: `${deliveredNum}%` }} />
             <span className="ov2-split-lost" />
           </div>
@@ -704,7 +737,7 @@ export function OverviewBento({
             </span>
           </div>
 
-          <div className="ov2-pm10-scale">
+          <div ref={pm10Ref} className={`ov2-pm10-scale ${pm10InView ? "is-in" : ""}`}>
             <div className="ov2-pm10-track" aria-hidden="true">
               <span
                 className="ov2-pm10-marker"
@@ -728,7 +761,7 @@ export function OverviewBento({
             <h2>Plant readout</h2>
           </header>
 
-          <ul className="ov2-readlist">
+          <ul ref={readRef} className={`ov2-readlist ${readInView ? "is-in" : ""}`}>
             <li>
               <span className="ov2-readlist-ic"><MapPin className="w-4 h-4" /></span>
               <span className="ov2-readlist-txt">
@@ -837,6 +870,12 @@ const axisProps = {
   tick: { fill: "#8b98a8", fontSize: 12.5 },
 };
 
+const chartAnim = {
+  isAnimationActive: true,
+  animationDuration: 1100,
+  animationEasing: "ease-out",
+};
+
 export function ForecastChartCard({ daily, plan, forecast, status, hours }) {
   const [showPower, setShowPower] = useState(true);
   const histTail = (daily || []).slice(-10);
@@ -891,7 +930,7 @@ export function ForecastChartCard({ daily, plan, forecast, status, hours }) {
         )}
       </div>
 
-      <div className="h-[320px] w-full">
+      <KineticChartFrame className="h-[320px] w-full">
         <ResponsiveContainer>
           <ComposedChart
             data={combined}
@@ -923,7 +962,7 @@ export function ForecastChartCard({ daily, plan, forecast, status, hours }) {
             />
             <Tooltip
               isAnimationActive={false}
-              cursor={{ stroke: "#64748b", strokeDasharray: "4 3" }}
+              cursor={{ stroke: "#f5b942", strokeWidth: 1.4, strokeDasharray: "4 3" }}
               content={<ForecastChartTooltip />}
             />
             {plan?.date && (
@@ -935,7 +974,7 @@ export function ForecastChartCard({ daily, plan, forecast, status, hours }) {
                 strokeDasharray="3 3"
                 fill="url(#tabRoiGreen)"
                 connectNulls={false}
-                isAnimationActive={false}
+                {...chartAnim}
               />
             )}
             <Area
@@ -945,7 +984,8 @@ export function ForecastChartCard({ daily, plan, forecast, status, hours }) {
               strokeWidth={3}
               fill="url(#tabHistGold)"
               connectNulls={false}
-              isAnimationActive={false}
+              activeDot={{ r: 5, stroke: "#0b0d10", strokeWidth: 2 }}
+              {...chartAnim}
             />
             <Line
               type="monotone"
@@ -955,7 +995,8 @@ export function ForecastChartCard({ daily, plan, forecast, status, hours }) {
               strokeDasharray="7 5"
               dot={false}
               connectNulls={false}
-              isAnimationActive={false}
+              activeDot={{ r: 5, fill: "#fbbf24", stroke: "#0b0d10", strokeWidth: 2 }}
+              {...chartAnim}
             />
             {plan?.date && (
               <ReferenceLine
@@ -966,7 +1007,7 @@ export function ForecastChartCard({ daily, plan, forecast, status, hours }) {
             )}
           </ComposedChart>
         </ResponsiveContainer>
-      </div>
+      </KineticChartFrame>
 
       {/* Digital Twin Power Curve Toggle */}
       <div className="da-divider">
@@ -981,7 +1022,7 @@ export function ForecastChartCard({ daily, plan, forecast, status, hours }) {
           </button>
         </div>
         {showPower && hours.length > 0 && (
-          <div className="h-[210px] w-full">
+          <KineticChartFrame className="h-[210px] w-full">
             <ResponsiveContainer>
               <ComposedChart data={hours} margin={{ top: 8, left: 0, right: 12, bottom: 0 }}>
                 <defs>
@@ -1000,15 +1041,15 @@ export function ForecastChartCard({ daily, plan, forecast, status, hours }) {
                 <YAxis {...axisProps} yAxisId="ghi" orientation="right" width={46} />
                 <Tooltip
                   isAnimationActive={false}
-                  cursor={{ stroke: "#64748b", strokeDasharray: "4 3" }}
+                  cursor={{ stroke: "#f5b942", strokeWidth: 1.4, strokeDasharray: "4 3" }}
                   content={<DiurnalTooltip />}
                 />
-                <Bar yAxisId="ghi" dataKey="ghi" fill="#38bdf8" opacity={0.16} maxBarSize={16} isAnimationActive={false} />
-                <Line type="monotone" dataKey="clean_kw" stroke="#38bdf8" strokeWidth={2.2} dot={false} isAnimationActive={false} />
-                <Area type="monotone" dataKey="actual_kw" stroke="#f59e0b" strokeWidth={2.5} fill="url(#tabPowerAmber)" isAnimationActive={false} />
+                <Bar yAxisId="ghi" dataKey="ghi" fill="#38bdf8" opacity={0.16} maxBarSize={16} {...chartAnim} />
+                <Line type="monotone" dataKey="clean_kw" stroke="#38bdf8" strokeWidth={2.2} dot={false} activeDot={{ r: 4, fill: "#38bdf8", stroke: "#0b0d10", strokeWidth: 2 }} {...chartAnim} />
+                <Area type="monotone" dataKey="actual_kw" stroke="#f59e0b" strokeWidth={2.5} fill="url(#tabPowerAmber)" activeDot={{ r: 4, stroke: "#0b0d10", strokeWidth: 2 }} {...chartAnim} />
               </ComposedChart>
             </ResponsiveContainer>
-          </div>
+          </KineticChartFrame>
         )}
       </div>
     </section>
@@ -1094,7 +1135,7 @@ export function BreakevenCrossingCard({ plan, cost }) {
         )}
       </div>
 
-      <div className="h-[280px] w-full">
+      <KineticChartFrame className="h-[280px] w-full">
         <ResponsiveContainer>
           <ComposedChart
             data={chartRows}
@@ -1122,7 +1163,7 @@ export function BreakevenCrossingCard({ plan, cost }) {
             />
             <Tooltip
               isAnimationActive={false}
-              cursor={{ stroke: "#64748b", strokeDasharray: "4 3" }}
+              cursor={{ stroke: "#f5b942", strokeWidth: 1.4, strokeDasharray: "4 3" }}
               content={<BreakevenTooltip />}
             />
             <ReferenceLine
@@ -1152,7 +1193,8 @@ export function BreakevenCrossingCard({ plan, cost }) {
               stroke="#F5B942"
               strokeWidth={3}
               fill="url(#breakevenGoldGrad)"
-              isAnimationActive={false}
+              activeDot={{ r: 5, fill: "#F5B942", stroke: "#0b0d10", strokeWidth: 2 }}
+              {...chartAnim}
             />
             {breakevenRow && (
               <ReferenceDot
@@ -1166,7 +1208,7 @@ export function BreakevenCrossingCard({ plan, cost }) {
             )}
           </ComposedChart>
         </ResponsiveContainer>
-      </div>
+      </KineticChartFrame>
     </section>
   );
 }

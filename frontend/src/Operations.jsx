@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { fmt, money, day, auditRows, exportAudit, profiles } from "./economics";
 import { ScrollRevealCard } from "./ScrollReveal";
+import { useInViewOnce } from "./useInViewOnce";
 
 const INVERTER_OFFSETS = [
   { id: "INV-01", delta: -0.3 },
@@ -68,6 +69,7 @@ export function ForecastRoiCard({
   rec,
 }) {
   const alertDialog = useRef(null);
+  const [roiRef, roiInView] = useInViewOnce({ threshold: 0.4 });
   const [message, setMessage] = useState({});
   const [pending, setPending] = useState(false);
   const [copy, setCopy] = useState("Copy message");
@@ -159,7 +161,7 @@ export function ForecastRoiCard({
         </div>
       </div>
 
-      <div className="da-roi-barwrap">
+      <div ref={roiRef} className={`da-roi-barwrap ${roiInView ? "is-in" : ""}`}>
         <div className="da-roi-amounts">
           <span>
             Wash cost <b className="da-amber">{money(cost)}</b>
@@ -241,6 +243,9 @@ export function ForecastRoiCard({
 export function InvertersWashLogTab({ history, site, demo, status, manualLogs, onDeleteWash }) {
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [invGridRef, invGridInView] = useInViewOnce({ threshold: 0.18 });
+  const [manualRef, manualInView] = useInViewOnce({ threshold: 0.2 });
+  const [auditRef, auditInView] = useInViewOnce({ threshold: 0.15 });
   const rows = history ? auditRows(history) : [];
   const fleetAvg = Number(status?.current_soiling_pct || 0);
   const apiInverters = Array.isArray(status?.inverters) && status.inverters.length > 0
@@ -316,7 +321,7 @@ export function InvertersWashLogTab({ history, site, demo, status, manualLogs, o
             </span>
           </div>
 
-          <div className="da-inv-grid">
+          <div ref={invGridRef} className={`da-inv-grid ${invGridInView ? "is-in" : ""}`}>
             {inverters.map((inv, idx) => {
               const widthPct =
                 inv.status === "OFFLINE"
@@ -341,7 +346,7 @@ export function InvertersWashLogTab({ history, site, demo, status, manualLogs, o
                     "da-inv" +
                     (isOffline ? " is-offline" : isFlagged ? " is-hot" : "")
                   }
-                  style={{ "--sp-i": idx }}
+                  style={{ "--sp-i": idx, "--kt-i": idx }}
                 >
                   <span className="da-inv-ghost" aria-hidden="true">
                     {String(idx + 1).padStart(2, "0")}
@@ -396,7 +401,7 @@ export function InvertersWashLogTab({ history, site, demo, status, manualLogs, o
               </span>
               Recent manual kWh entries
             </h2>
-            <div className="da-tablewrap">
+            <div ref={manualRef} className={`da-tablewrap kt-rows ${manualInView ? "is-in" : ""}`}>
               <table className="da-table">
                 <thead>
                   <tr>
@@ -408,7 +413,7 @@ export function InvertersWashLogTab({ history, site, demo, status, manualLogs, o
                 </thead>
                 <tbody>
                   {manualLogs.map((m, idx) => (
-                    <tr key={idx}>
+                    <tr key={idx} style={{ "--kt-i": idx }}>
                       <td className="da-num">{m.time}</td>
                       <td className="da-num da-strong">{fmt(m.kwh)} kWh</td>
                       <td className="da-num da-hot">{fmt(m.lossPct, 2)}%</td>
@@ -446,7 +451,7 @@ export function InvertersWashLogTab({ history, site, demo, status, manualLogs, o
           </div>
 
           {rows.length ? (
-            <div className="da-tablewrap">
+            <div ref={auditRef} className={`da-tablewrap kt-rows ${auditInView ? "is-in" : ""}`}>
               <table className="da-table">
                 <thead>
                   <tr>
@@ -458,8 +463,8 @@ export function InvertersWashLogTab({ history, site, demo, status, manualLogs, o
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((r) => (
-                    <tr key={r.id}>
+                  {rows.map((r, idx) => (
+                    <tr key={r.id} style={{ "--kt-i": idx }}>
                       <td className="da-num">{r.cleaned_at.replace("T", " ")}</td>
                       <td>
                         <span className="ov2-pill ov2-pill-calm">{r.reset}%</span>
@@ -545,6 +550,7 @@ export function PlantSettingsTab({
   onOpenConnect,
 }) {
   const [washDate, setWashDate] = useState(status?.last_wash_date || "2026-10-25");
+  const [fleetRef, fleetInView] = useInViewOnce({ threshold: 0.15 });
   const [commYear, setCommYear] = useState(String(status?.commissioning_year || 2026));
   const [backfillBusy, setBackfillBusy] = useState(false);
   const [backfillNote, setBackfillNote] = useState(null);
@@ -808,7 +814,7 @@ export function PlantSettingsTab({
             Connected fleet sites
             <span className="da-count">{fleet.total_sites}</span>
           </h2>
-          <div className="da-tablewrap">
+          <div ref={fleetRef} className={`da-tablewrap kt-rows ${fleetInView ? "is-in" : ""}`}>
             <table className="da-table fleet-table">
               <thead>
                 <tr>
@@ -821,14 +827,14 @@ export function PlantSettingsTab({
                 </tr>
               </thead>
               <tbody>
-                {fleet.sites.map((s) => {
+                {fleet.sites.map((s, idx) => {
                   const badgeCls = /action/i.test(s.status_badge || "")
                     ? "ov2-pill-hot"
                     : /clean/i.test(s.status_badge || "")
                       ? "ov2-pill-calm"
                       : "ov2-pill-amber";
                   return (
-                    <tr key={s.site_id} aria-selected={s.site_id === site} onClick={() => choose(s.site_id)}>
+                    <tr key={s.site_id} style={{ "--kt-i": idx }} aria-selected={s.site_id === site} onClick={() => choose(s.site_id)}>
                       <td>
                         <button type="button" className="da-sitebtn">
                           {s.site_id}
